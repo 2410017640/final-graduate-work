@@ -22,6 +22,12 @@ public class AiProperties {
     @Value("${ai.deepseek.model:deepseek-chat}")
     private String model;
 
+    @Value("${ai.deepseek.connect-timeout-ms:5000}")
+    private int connectTimeoutMs;
+
+    @Value("${ai.deepseek.read-timeout-ms:20000}")
+    private int readTimeoutMs;
+
     public String getBaseUrl() {
         return baseUrl;
     }
@@ -32,6 +38,14 @@ public class AiProperties {
 
     public String getModel() {
         return model;
+    }
+
+    public int getConnectTimeoutMs() {
+        return connectTimeoutMs;
+    }
+
+    public int getReadTimeoutMs() {
+        return readTimeoutMs;
     }
 
     /** 是否已配置 API Key（未配置则 AI 功能自动降级为规则） */

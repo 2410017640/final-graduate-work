@@ -16,5 +16,7 @@ CREATE TABLE IF NOT EXISTS house_tag (
   house_id   BIGINT       NOT NULL                COMMENT '房源ID（关联 house.id）',
   tag_id     BIGINT       NOT NULL                COMMENT '标签ID（关联 tag.id）',
   PRIMARY KEY (house_id, tag_id),
-  KEY idx_tag (tag_id)
+  KEY idx_tag (tag_id),
+  CONSTRAINT fk_house_tag_house FOREIGN KEY (house_id) REFERENCES house (id) ON DELETE CASCADE,
+  CONSTRAINT fk_house_tag_tag FOREIGN KEY (tag_id) REFERENCES tag (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '房源-标签关系表';

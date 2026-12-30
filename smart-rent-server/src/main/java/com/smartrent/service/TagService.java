@@ -10,6 +10,7 @@ import com.smartrent.entity.Tag;
 import com.smartrent.mapper.HouseTagMapper;
 import com.smartrent.mapper.TagMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -92,6 +93,7 @@ public class TagService {
     /**
      * 管理员删除标签，同时删除该标签与房源的关联关系
      */
+    @Transactional
     public void remove(Long id) {
         if (tagMapper.selectById(id) == null) {
             throw new BusinessException("标签不存在");
@@ -106,14 +108,24 @@ public class TagService {
      * 重新设置某房源的标签：先删旧关系，再批量插入新关系
      * tagIds 为 null 或空表示清空该房源的全部标签
      */
+    @Transactional
     public void setHouseTags(Long houseId, List<Long> tagIds) {
         houseTagMapper.delete(
                 new LambdaQueryWrapper<HouseTag>().eq(HouseTag::getHouseId, houseId));
         if (tagIds == null || tagIds.isEmpty()) {
             return;
         }
+        List<Long> distinctTagIds = tagIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctTagIds.size() != tagIds.size()) {
+            throw new BusinessException("房源标签不能为空且不能重复");
+        }
+        Long validTagCount = tagMapper.selectCount(
+                new LambdaQueryWrapper<Tag>().in(Tag::getId, distinctTagIds));
+        if (validTagCount == null || validTagCount != distinctTagIds.size()) {
+            throw new BusinessException("存在无效的房源标签");
+        }
         List<HouseTag> relations = new ArrayList<>();
-        for (Long tagId : tagIds) {
+        for (Long tagId : distinctTagIds) {
             HouseTag rel = new HouseTag();
             rel.setHouseId(houseId);
             rel.setTagId(tagId);

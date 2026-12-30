@@ -6,25 +6,48 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 直接回答生成器（RAG 生成阶段的轻量实现，无需大模型）：
- * 把检索到的相关知识按序拼接成一条回答；无知识返回 null。
- * 后续配 key 后可被 LlmAnswerGenerator 替换。
+ * RAG 回答生成器：配置 API Key 时使用大模型基于上下文生成回答，
+ * 未配置时按顺序拼接知识答案；无知识或模型判断信息不足时返回 null。
  */
 @Component
 public class DirectAnswerGenerator implements AnswerGenerator {
+
+    private final AiService aiService;
+
+    public DirectAnswerGenerator(AiService aiService) {
+        this.aiService = aiService;
+    }
 
     @Override
     public String generate(String question, List<Knowledge> context) {
         if (context == null || context.isEmpty()) {
             return null;
         }
-        StringBuilder sb = new StringBuilder();
+        StringBuilder contextText = new StringBuilder();
         for (int i = 0; i < context.size(); i++) {
             if (i > 0) {
-                sb.append("\n");
+                contextText.append("\n");
             }
-            sb.append(context.get(i).getAnswer());
+            contextText.append("问题：").append(context.get(i).getQuestion())
+                    .append("\n答案：").append(context.get(i).getAnswer());
         }
-        return sb.toString();
+        if (aiService.isEnabled()) {
+            String system = "你是租房系统的知识库问答助手。只能依据提供的知识回答，禁止编造房源信息。"
+                    + "如果知识不足以回答，必须只输出：信息不足，请联系房东补充。";
+            String answer = aiService.chat(system,
+                    "租客问题：" + question + "\n知识库内容：\n" + contextText);
+            if (answer != null && !answer.isBlank() && !answer.contains("信息不足")) {
+                return answer.trim();
+            }
+            return null;
+        }
+        StringBuilder fallback = new StringBuilder();
+        for (Knowledge knowledge : context) {
+            if (fallback.length() > 0) {
+                fallback.append("\n");
+            }
+            fallback.append(knowledge.getAnswer());
+        }
+        return fallback.toString();
     }
 }

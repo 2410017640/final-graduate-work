@@ -11,7 +11,7 @@
 ```
 fin/
 ├── smart-rent-server/          # 后端（Spring Boot）
-│   ├── sql/                    # 建表脚本（init.sql / house.sql / tag.sql / knowledge.sql / question.sql / appointment.sql）
+│   ├── sql/                    # 建表脚本与已有数据库升级脚本
 │   └── src/main/java/com/smartrent/
 ├── smart-rent-frontend/        # 前端（Vue3 + Element Plus）
 │   └── src/views/              # 各页面
@@ -21,7 +21,7 @@ fin/
 
 ## 环境要求
 - JDK 17+
-- Maven 3.6+（或用 IDEA 内置）
+- Maven 3.6+（项目已固定编译插件版本）
 - MySQL 8.x
 - Node.js 18+（前端）
 
@@ -30,16 +30,16 @@ fin/
    ```sql
    CREATE DATABASE IF NOT EXISTS smart_rent DEFAULT CHARSET utf8mb4;
    ```
-2. 依次执行 `smart-rent-server/sql/` 下的建表脚本（顺序无严格要求，建议按文件名）：
+2. 依次执行 `smart-rent-server/sql/` 下的建表脚本：
    ```bash
-   mysql -uroot -p123456 smart_rent < smart-rent-server/sql/init.sql
-   mysql -uroot -p123456 smart_rent < smart-rent-server/sql/house.sql
-   mysql -uroot -p123456 smart_rent < smart-rent-server/sql/tag.sql
-   mysql -uroot -p123456 smart_rent < smart-rent-server/sql/knowledge.sql
-   mysql -uroot -p123456 smart_rent < smart-rent-server/sql/question.sql
-   mysql -uroot -p123456 smart_rent < smart-rent-server/sql/appointment.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/init.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/house.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/tag.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/knowledge.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/question.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/appointment.sql
    ```
-   > 数据库连接信息在 `smart-rent-server/src/main/resources/application.yml`（默认 root/123456，端口 3306），按需修改。
+   > 已有旧数据库需要额外执行 `smart-rent-server/sql/migration_v2.sql`。数据库密码通过 `DB_PASSWORD` 设置，不再写入源码。
 
 ## 二、启动后端（端口 8081）
 方式一（IDEA）：打开 `smart-rent-server`，直接运行 `SmartRentApplication` 主类。
@@ -47,10 +47,20 @@ fin/
 方式二（命令行）：
 ```bash
 cd smart-rent-server
+mvn test
 mvn package -DskipTests
 java -jar target/smart-rent-server-1.0.0.jar
 ```
-> 首次启动会自动播种：管理员账号 admin、预置标签、租房知识库。
+首次启动前设置必要配置：
+
+```powershell
+$env:DB_PASSWORD="你的数据库密码"
+$env:JWT_SECRET="至少 32 个字符的随机密钥"
+$env:ADMIN_PASSWORD="管理员初始密码"
+$env:FRONTEND_ORIGIN="http://localhost:5173"
+```
+
+首次启动会自动播种预置标签和公共租房知识；管理员账号使用 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 创建。
 > 若 8081 被占用或运行时篡改，可加 `-Dserver.port=8081` 强制指定端口。
 
 ## 三、启动前端（端口 5173）
@@ -64,19 +74,27 @@ npm run dev          # 启动后访问 http://localhost:5173
 ## 四、访问与登录
 浏览器打开：**http://localhost:5173**
 
-三端账号（密码均为 `123456`）：
+账号说明：管理员账号由环境变量创建；房东和租客通过注册页面创建，不在源码中预置固定密码。
 
 | 角色 | 用户名 | 说明 |
 |---|---|---|
-| 管理员 | `admin` | 房源审核、标签管理、知识库管理 |
-| 房东 | `landlord` | 发布/管理房源、回答问题、处理预约 |
-| 租客 | `tenant` | 找房、AI 问答、预约看房 |
+| 管理员 | `ADMIN_USERNAME` | 房源审核、公共知识库管理 |
+| 房东 | 注册账号 | 发布/管理房源、补充房源知识、回答问题、处理预约 |
+| 租客 | 注册账号 | 找房、AI 问答、预约看房 |
 
 ## 五、可选：启用真实 AI（DeepSeek）
-默认不配 key，AI 功能走规则/词典降级。要启用真实大模型，设置环境变量：
+系统按“真实大模型优先、规则实现兜底”运行。要启用真实大模型，设置环境变量：
 ```bash
 export DEEPSEEK_API_KEY=sk-xxxx        # Linux/macOS
 set DEEPSEEK_API_KEY=sk-xxxx           # Windows CMD
 $env:DEEPSEEK_API_KEY="sk-xxxx"        # PowerShell
 ```
 模型/地址在 `application.yml` 的 `ai.deepseek` 配置块，可切换为其它 OpenAI 兼容服务。
+
+自然语言找房会请求大模型输出结构化筛选条件；房源问答会把公共知识与当前房源知识作为上下文，要求模型严格依据上下文回答。未配置 Key 时仍可使用规则解析和直接知识拼接，便于离线演示。
+
+## 六、知识库范围
+
+- `house_id` 为空：公共租房知识，由管理员维护。
+- `house_id` 有值：具体房源知识，由该房源房东或管理员维护。
+- 房东回答房源问题后，答案会自动沉淀到该房源知识库，后续同类问题优先从该房源知识检索。

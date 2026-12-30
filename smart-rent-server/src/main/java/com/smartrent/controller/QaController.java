@@ -36,6 +36,7 @@ public class QaController {
 
     /** 提问（租客） */
     @PostMapping("/ask")
+    @RequireRole(Role.TENANT)
     public Result<Question> ask(@RequestBody QaAskDTO dto) {
         Long askerId = LoginUserContext.getUserId();
         return Result.success(qaService.ask(askerId, dto.getQuestion(), dto.getHouseId()));
@@ -43,6 +44,7 @@ public class QaController {
 
     /** 我的提问（租客） */
     @GetMapping("/my")
+    @RequireRole(Role.TENANT)
     public Result<List<Question>> my() {
         return Result.success(qaService.myQuestions(LoginUserContext.getUserId()));
     }

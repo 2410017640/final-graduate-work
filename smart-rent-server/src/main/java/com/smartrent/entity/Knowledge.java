@@ -17,6 +17,9 @@ public class Knowledge {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    /** 关联房源ID；为空表示系统公共租房知识 */
+    private Long houseId;
+
     /** 问题/标题 */
     private String question;
 

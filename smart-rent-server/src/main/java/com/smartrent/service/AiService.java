@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,12 +31,20 @@ public class AiService {
 
     private final AiProperties aiProperties;
     private final TagMapper tagMapper;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public AiService(AiProperties aiProperties, TagMapper tagMapper) {
         this.aiProperties = aiProperties;
         this.tagMapper = tagMapper;
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(aiProperties.getConnectTimeoutMs());
+        factory.setReadTimeout(aiProperties.getReadTimeoutMs());
+        this.restTemplate = new RestTemplate(factory);
+    }
+
+    public boolean isEnabled() {
+        return aiProperties.isEnabled();
     }
 
     /**

@@ -7,6 +7,7 @@ import lombok.Data;
  */
 @Data
 public class KnowledgeDTO {
+    private Long houseId;
     private String question;
     private String answer;
     private String category;

@@ -1,6 +1,8 @@
 package com.smartrent.controller;
 
 import com.smartrent.common.Result;
+import com.smartrent.common.RequireRole;
+import com.smartrent.common.Role;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,6 +29,7 @@ public class TestController {
      * 浏览器访问：http://localhost:8080/test/hello
      */
     @GetMapping("/test/hello")
+    @RequireRole(Role.ADMIN)
     public Result<String> hello() {
         return Result.success("智能租房系统后端启动成功，当前时间：" + LocalDateTime.now());
     }
@@ -36,6 +39,7 @@ public class TestController {
      * 浏览器访问：http://localhost:8080/test/db
      */
     @GetMapping("/test/db")
+    @RequireRole(Role.ADMIN)
     public Result<String> testDb() {
         try (Connection conn = dataSource.getConnection()) {
             return Result.success("数据库连接成功，数据库名：" + conn.getCatalog());

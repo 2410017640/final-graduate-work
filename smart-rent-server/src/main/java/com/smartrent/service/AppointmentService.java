@@ -10,6 +10,8 @@ import com.smartrent.mapper.HouseMapper;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 /**
@@ -17,6 +19,10 @@ import java.util.List;
  */
 @Service
 public class AppointmentService {
+
+    private static final int MAX_LIST_SIZE = 100;
+    private static final DateTimeFormatter APPOINTMENT_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final AppointmentMapper appointmentMapper;
     private final HouseMapper houseMapper;
@@ -28,8 +34,17 @@ public class AppointmentService {
 
     /** 租客预约看房（房源须已上架） */
     public Long create(Long tenantId, AppointmentCreateDTO dto) {
-        if (dto.getHouseId() == null) {
+        if (dto == null || dto.getHouseId() == null) {
             throw new BusinessException("请选择房源");
+        }
+        LocalDateTime appointmentTime;
+        try {
+            appointmentTime = LocalDateTime.parse(dto.getAppointmentTime(), APPOINTMENT_TIME_FORMAT);
+        } catch (DateTimeParseException | NullPointerException e) {
+            throw new BusinessException("预约时间格式应为 yyyy-MM-dd HH:mm");
+        }
+        if (!appointmentTime.isAfter(LocalDateTime.now())) {
+            throw new BusinessException("预约时间必须晚于当前时间");
         }
         House house = houseMapper.selectById(dto.getHouseId());
         if (house == null || house.getStatus() != House.STATUS_APPROVED) {
@@ -39,7 +54,7 @@ public class AppointmentService {
         a.setHouseId(dto.getHouseId());
         a.setTenantId(tenantId);
         a.setLandlordId(house.getLandlordId());
-        a.setAppointmentTime(dto.getAppointmentTime());
+        a.setAppointmentTime(appointmentTime);
         a.setMessage(dto.getMessage());
         a.setStatus(Appointment.STATUS_PENDING);
         a.setCreateTime(LocalDateTime.now());
@@ -52,14 +67,16 @@ public class AppointmentService {
     public List<Appointment> my(Long tenantId) {
         return appointmentMapper.selectList(new LambdaQueryWrapper<Appointment>()
                 .eq(Appointment::getTenantId, tenantId)
-                .orderByDesc(Appointment::getCreateTime));
+                .orderByDesc(Appointment::getCreateTime)
+                .last("LIMIT " + MAX_LIST_SIZE));
     }
 
     /** 收到的预约（房东视角） */
     public List<Appointment> received(Long landlordId) {
         return appointmentMapper.selectList(new LambdaQueryWrapper<Appointment>()
                 .eq(Appointment::getLandlordId, landlordId)
-                .orderByDesc(Appointment::getCreateTime));
+                .orderByDesc(Appointment::getCreateTime)
+                .last("LIMIT " + MAX_LIST_SIZE));
     }
 
     /** 房东确认预约 */
@@ -87,6 +104,9 @@ public class AppointmentService {
         }
         if (!userId.equals(a.getTenantId()) && !userId.equals(a.getLandlordId())) {
             throw new BusinessException("只能取消自己的预约");
+        }
+        if (a.getStatus() != Appointment.STATUS_PENDING && a.getStatus() != Appointment.STATUS_CONFIRMED) {
+            throw new BusinessException("当前预约状态不能取消");
         }
         a.setStatus(Appointment.STATUS_CANCELED);
         a.setUpdateTime(LocalDateTime.now());

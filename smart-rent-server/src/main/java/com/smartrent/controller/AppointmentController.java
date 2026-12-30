@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 
 import java.util.List;
 
@@ -38,7 +39,7 @@ public class AppointmentController {
     /** 预约看房（租客） */
     @PostMapping
     @RequireRole(Role.TENANT)
-    public Result<Long> create(@RequestBody AppointmentCreateDTO dto) {
+    public Result<Long> create(@Valid @RequestBody AppointmentCreateDTO dto) {
         return Result.success(appointmentService.create(LoginUserContext.getUserId(), dto));
     }
 

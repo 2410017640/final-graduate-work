@@ -22,6 +22,8 @@ import java.util.stream.Collectors;
 @Service
 public class QaService {
 
+    private static final int MAX_LIST_SIZE = 100;
+
     /** 领域关键词（从租客问题中抽取，用于匹配知识库） */
     private static final String[] KEYWORDS = {
             "押金", "合同", "退租", "退房", "费用", "合租", "宠物", "养宠物", "水电", "燃气",
@@ -52,7 +54,14 @@ public class QaService {
         if (StringUtils.isBlank(questionText)) {
             throw new BusinessException("问题不能为空");
         }
-        List<Knowledge> context = retrieveKnowledge(questionText);
+        House house = null;
+        if (houseId != null) {
+            house = houseMapper.selectById(houseId);
+            if (house == null || house.getStatus() != House.STATUS_APPROVED) {
+                throw new BusinessException("只能咨询已上架的房源");
+            }
+        }
+        List<Knowledge> context = retrieveKnowledge(questionText, houseId);
         String answer = answerGenerator.generate(questionText, context);
 
         Question q = new Question();
@@ -61,7 +70,6 @@ public class QaService {
         q.setHouseId(houseId);
         // 关联了房源则定位到该房源的房东
         if (houseId != null) {
-            House house = houseMapper.selectById(houseId);
             if (house != null) {
                 q.setLandlordId(house.getLandlordId());
             }
@@ -86,7 +94,8 @@ public class QaService {
     public List<Question> myQuestions(Long askerId) {
         return questionMapper.selectList(new LambdaQueryWrapper<Question>()
                 .eq(Question::getAskerId, askerId)
-                .orderByDesc(Question::getCreateTime));
+                .orderByDesc(Question::getCreateTime)
+                .last("LIMIT " + MAX_LIST_SIZE));
     }
 
     /** 待我回答的问题（房东视角，P10 通知） */
@@ -94,7 +103,8 @@ public class QaService {
         return questionMapper.selectList(new LambdaQueryWrapper<Question>()
                 .eq(Question::getLandlordId, landlordId)
                 .eq(Question::getStatus, Question.STATUS_PENDING)
-                .orderByDesc(Question::getCreateTime));
+                .orderByDesc(Question::getCreateTime)
+                .last("LIMIT " + MAX_LIST_SIZE));
     }
 
     /** 房东回答待处理问题 */
@@ -106,7 +116,7 @@ public class QaService {
         if (q == null) {
             throw new BusinessException("问题不存在");
         }
-        if (q.getLandlordId() != null && !q.getLandlordId().equals(landlordId)) {
+        if (q.getLandlordId() == null || !q.getLandlordId().equals(landlordId)) {
             throw new BusinessException("只能回答分配给自己的问题");
         }
         q.setAnswer(answer.trim());
@@ -114,13 +124,15 @@ public class QaService {
         q.setAnsweredByKb(0);
         q.setUpdateTime(LocalDateTime.now());
         questionMapper.updateById(q);
+        knowledgeService.upsertFromAnswer(q.getHouseId(), q.getQuestion(), answer);
     }
 
     /** 全部待回答问题（管理员视角，含未指定房东的一般问题） */
     public List<Question> pendingAll() {
         return questionMapper.selectList(new LambdaQueryWrapper<Question>()
                 .eq(Question::getStatus, Question.STATUS_PENDING)
-                .orderByDesc(Question::getCreateTime));
+                .orderByDesc(Question::getCreateTime)
+                .last("LIMIT " + MAX_LIST_SIZE));
     }
 
     /** 管理员回答（含未指定房东的一般问题） */
@@ -137,13 +149,14 @@ public class QaService {
         q.setAnsweredByKb(0);
         q.setUpdateTime(LocalDateTime.now());
         questionMapper.updateById(q);
+        knowledgeService.upsertFromAnswer(q.getHouseId(), q.getQuestion(), answer);
     }
 
     /**
      * RAG 检索阶段：按"命中词在问题/答案/分类"加权打分，返回相关度最高的 top-K 条知识。
      */
-    private List<Knowledge> retrieveKnowledge(String question) {
-        List<Knowledge> all = knowledgeService.list(null);
+    private List<Knowledge> retrieveKnowledge(String question, Long houseId) {
+        List<Knowledge> all = knowledgeService.listForHouse(houseId);
         Map<Knowledge, Double> scores = new LinkedHashMap<>();
         double[] qv = embeddingService.embed(question);
         for (Knowledge k : all) {

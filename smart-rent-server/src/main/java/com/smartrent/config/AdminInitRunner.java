@@ -6,6 +6,7 @@ import com.smartrent.mapper.UserMapper;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.LocalDateTime;
 
@@ -21,25 +22,33 @@ public class AdminInitRunner implements CommandLineRunner {
 
     private final UserMapper userMapper;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final String adminUsername;
+    private final String adminPassword;
 
-    public AdminInitRunner(UserMapper userMapper) {
+    public AdminInitRunner(UserMapper userMapper,
+                           @Value("${security.admin.username}") String adminUsername,
+                           @Value("${security.admin.password}") String adminPassword) {
         this.userMapper = userMapper;
+        this.adminUsername = adminUsername;
+        this.adminPassword = adminPassword;
     }
 
     @Override
     public void run(String... args) {
         Long count = userMapper.selectCount(
-                new LambdaQueryWrapper<User>().eq(User::getUsername, "admin"));
+                new LambdaQueryWrapper<User>().eq(User::getUsername, adminUsername));
         if (count == null || count == 0) {
+            if (adminPassword == null || adminPassword.length() < 6) {
+                throw new IllegalStateException("首次启动必须设置 ADMIN_PASSWORD，且长度至少为 6 位");
+            }
             User admin = new User();
-            admin.setUsername("admin");
-            admin.setPassword(passwordEncoder.encode("123456"));
+            admin.setUsername(adminUsername);
+            admin.setPassword(passwordEncoder.encode(adminPassword));
             admin.setNickname("系统管理员");
             admin.setRole("ADMIN");
             admin.setStatus(1);
             admin.setCreateTime(LocalDateTime.now());
             userMapper.insert(admin);
-            System.out.println("[SmartRent] 内置管理员账号已创建：admin / 123456");
         }
     }
 }

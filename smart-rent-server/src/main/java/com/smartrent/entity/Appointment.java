@@ -3,6 +3,7 @@ package com.smartrent.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -21,8 +22,9 @@ public class Appointment {
     private Long tenantId;
     private Long landlordId;
 
-    /** 预约看房时间（字符串，如 "2026-09-20 14:00"） */
-    private String appointmentTime;
+    /** 预约看房时间 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    private LocalDateTime appointmentTime;
 
     private String message;
 

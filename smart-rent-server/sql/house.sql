@@ -17,5 +17,8 @@ CREATE TABLE IF NOT EXISTS house (
   status        TINYINT       DEFAULT 0                COMMENT '状态 0待审核 1已通过(上架) 2已拒绝 3已下架',
   reject_reason VARCHAR(255)                           COMMENT '审核拒绝原因',
   create_time   DATETIME                               COMMENT '创建时间',
-  update_time   DATETIME                               COMMENT '更新时间'
+  update_time   DATETIME                               COMMENT '更新时间',
+  KEY idx_house_landlord (landlord_id),
+  KEY idx_house_status_time (status, create_time),
+  CONSTRAINT fk_house_landlord FOREIGN KEY (landlord_id) REFERENCES `user` (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='房源表';

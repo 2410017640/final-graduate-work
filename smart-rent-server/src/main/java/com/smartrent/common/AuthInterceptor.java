@@ -1,6 +1,8 @@
 package com.smartrent.common;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartrent.entity.User;
+import com.smartrent.mapper.UserMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.method.HandlerMethod;
@@ -16,9 +18,17 @@ import java.util.Map;
 public class AuthInterceptor implements HandlerInterceptor {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JwtUtil jwtUtil;
+    private final UserMapper userMapper;
+
+    public AuthInterceptor(JwtUtil jwtUtil, UserMapper userMapper) {
+        this.jwtUtil = jwtUtil;
+        this.userMapper = userMapper;
+    }
 
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
+                             Object handler) throws Exception {
         // 放行非接口请求（如静态资源）
         if (!(handler instanceof HandlerMethod handlerMethod)) {
             return true;
@@ -28,7 +38,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         String token = request.getHeader("Authorization");
         Map<String, Object> payloads = null;
         if (token != null && !token.isEmpty()) {
-            payloads = JwtUtil.parseToken(token);
+            payloads = jwtUtil.parseToken(token);
         }
 
         // 未登录或令牌无效
@@ -37,7 +47,17 @@ public class AuthInterceptor implements HandlerInterceptor {
             return false;
         }
 
+        Object rawUserId = payloads.get("userId");
+        Long userId = rawUserId == null ? null : Long.parseLong(rawUserId.toString());
+        User user = userId == null ? null : userMapper.selectById(userId);
+        if (user == null || user.getStatus() == null || user.getStatus() != 1
+                || !user.getRole().equals(payloads.get("role"))) {
+            writeError(response, 401, "账号无效或已被禁用");
+            return false;
+        }
+
         // 保存当前用户信息，供后续代码使用
+        payloads.put("role", user.getRole());
         LoginUserContext.set(payloads);
 
         // 校验角色注解
@@ -60,14 +80,15 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     @Override
-    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+                                Object handler, Exception ex) {
         // 请求结束清理 ThreadLocal
         LoginUserContext.clear();
     }
 
     /** 输出统一格式的错误 JSON */
     private void writeError(HttpServletResponse response, int code, String message) throws Exception {
-        response.setStatus(200);
+        response.setStatus(code);
         response.setContentType("application/json;charset=UTF-8");
         Result<?> result = Result.error(message);
         result.setCode(code);

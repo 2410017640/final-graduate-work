@@ -12,6 +12,7 @@ import com.smartrent.entity.User;
 import com.smartrent.mapper.HouseMapper;
 import com.smartrent.mapper.UserMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -26,6 +27,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class HouseService {
+
+    private static final int MAX_LIST_SIZE = 100;
 
     private final HouseMapper houseMapper;
     private final TagService tagService;
@@ -42,11 +45,10 @@ public class HouseService {
     /**
      * 房东发布房源：初始状态为“待审核”
      */
+    @Transactional
     public Long publish(HousePublishDTO dto) {
         Long landlordId = LoginUserContext.getUserId();
-        if (StringUtils.isBlank(dto.getTitle())) {
-            throw new BusinessException("房源标题不能为空");
-        }
+        validatePublishDTO(dto);
         House house = new House();
         house.setLandlordId(landlordId);
         house.setTitle(dto.getTitle());
@@ -73,7 +75,9 @@ public class HouseService {
     /**
      * 房东修改自己的房源
      */
+    @Transactional
     public void update(Long id, HousePublishDTO dto) {
+        validatePublishDTO(dto);
         House house = getOwnedHouse(id);
         house.setTitle(dto.getTitle());
         house.setDescription(dto.getDescription());
@@ -98,6 +102,7 @@ public class HouseService {
     /**
      * 房东删除自己的房源（同时解除标签关联）
      */
+    @Transactional
     public void remove(Long id) {
         getOwnedHouse(id);
         houseMapper.deleteById(id);
@@ -131,7 +136,8 @@ public class HouseService {
         Long landlordId = LoginUserContext.getUserId();
         List<House> houses = houseMapper.selectList(new LambdaQueryWrapper<House>()
                 .eq(House::getLandlordId, landlordId)
-                .orderByDesc(House::getCreateTime));
+                .orderByDesc(House::getCreateTime)
+                .last("LIMIT " + MAX_LIST_SIZE));
         fillTags(houses);
         fillLandlordNames(houses);
         return houses;
@@ -146,7 +152,7 @@ public class HouseService {
         if (StringUtils.isNotBlank(keyword)) {
             q.and(w -> w.like(House::getTitle, keyword).or().like(House::getAddress, keyword));
         }
-        q.orderByDesc(House::getCreateTime);
+        q.orderByDesc(House::getCreateTime).last("LIMIT " + MAX_LIST_SIZE);
         List<House> houses = houseMapper.selectList(q);
         fillTags(houses);
         fillLandlordNames(houses);
@@ -191,7 +197,7 @@ public class HouseService {
             }
             q.in(House::getId, houseIds);
         }
-        q.orderByDesc(House::getCreateTime);
+        q.orderByDesc(House::getCreateTime).last("LIMIT " + MAX_LIST_SIZE);
         List<House> houses = houseMapper.selectList(q);
         fillTags(houses);
         fillLandlordNames(houses);
@@ -217,7 +223,8 @@ public class HouseService {
     public List<House> pendingList() {
         return houseMapper.selectList(new LambdaQueryWrapper<House>()
                 .eq(House::getStatus, House.STATUS_PENDING)
-                .orderByAsc(House::getCreateTime));
+                .orderByAsc(House::getCreateTime)
+                .last("LIMIT " + MAX_LIST_SIZE));
     }
 
     /**
@@ -258,6 +265,31 @@ public class HouseService {
             throw new BusinessException("只能操作自己发布的房源");
         }
         return house;
+    }
+
+    private void validatePublishDTO(HousePublishDTO dto) {
+        if (dto == null || StringUtils.isBlank(dto.getTitle())) {
+            throw new BusinessException("房源标题不能为空");
+        }
+        if (dto.getRent() == null || dto.getRent().signum() < 0) {
+            throw new BusinessException("租金必须是非负数");
+        }
+        if (dto.getArea() != null && dto.getArea().signum() < 0) {
+            throw new BusinessException("面积必须是非负数");
+        }
+        if (dto.getRoomCount() != null && dto.getRoomCount() < 0) {
+            throw new BusinessException("室数不能为负数");
+        }
+        if (dto.getFloor() != null && dto.getFloor() < 0) {
+            throw new BusinessException("楼层不能为负数");
+        }
+        if (dto.getTotalFloor() != null && dto.getTotalFloor() < 0) {
+            throw new BusinessException("总楼层不能为负数");
+        }
+        if (dto.getFloor() != null && dto.getTotalFloor() != null
+                && dto.getFloor() > dto.getTotalFloor()) {
+            throw new BusinessException("楼层不能高于总楼层");
+        }
     }
 
     /**

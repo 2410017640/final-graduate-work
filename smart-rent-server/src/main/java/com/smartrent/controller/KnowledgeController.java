@@ -1,5 +1,6 @@
 package com.smartrent.controller;
 
+import com.smartrent.common.LoginUserContext;
 import com.smartrent.common.RequireRole;
 import com.smartrent.common.Result;
 import com.smartrent.common.Role;
@@ -22,8 +23,8 @@ import java.util.List;
  * 知识库接口
  *
  * 权限说明：
- * - 列表/搜索：登录即可（租客问询、AI 问答检索用）
- * - 新增/修改/删除：仅 ADMIN
+ * - 列表/搜索：按角色返回公共知识和可访问的房源知识
+ * - 公共知识：仅 ADMIN 维护；房源知识：房源所属 LANDLORD 或 ADMIN 维护
  */
 @RestController
 @RequestMapping("/knowledge")
@@ -37,36 +38,37 @@ public class KnowledgeController {
 
     /** 知识列表（可按分类过滤） */
     @GetMapping("/list")
-    public Result<List<Knowledge>> list(@RequestParam(required = false) String category) {
-        return Result.success(knowledgeService.list(category));
+    public Result<List<Knowledge>> list(@RequestParam(required = false) String category,
+                                        @RequestParam(required = false) Long houseId) {
+        return Result.success(knowledgeService.list(category, houseId,
+                LoginUserContext.getUserId(), LoginUserContext.getRole()));
     }
 
     /** 关键词搜索（供 AI 问答检索） */
     @GetMapping("/search")
-    public Result<List<Knowledge>> search(@RequestParam("q") String q) {
-        return Result.success(knowledgeService.search(q));
+    public Result<List<Knowledge>> search(@RequestParam("q") String q,
+                                          @RequestParam(required = false) Long houseId) {
+        return Result.success(knowledgeService.search(q, houseId,
+                LoginUserContext.getUserId(), LoginUserContext.getRole()));
     }
 
     /** 管理员新增知识 */
     @PostMapping
-    @RequireRole(Role.ADMIN)
     public Result<Long> create(@RequestBody KnowledgeDTO dto) {
-        return Result.success(knowledgeService.create(dto));
+        return Result.success(knowledgeService.create(dto, LoginUserContext.getUserId(), LoginUserContext.getRole()));
     }
 
     /** 管理员修改知识 */
     @PutMapping("/{id}")
-    @RequireRole(Role.ADMIN)
     public Result<Void> update(@PathVariable Long id, @RequestBody KnowledgeDTO dto) {
-        knowledgeService.update(id, dto);
+        knowledgeService.update(id, dto, LoginUserContext.getUserId(), LoginUserContext.getRole());
         return Result.success();
     }
 
     /** 管理员删除知识 */
     @DeleteMapping("/{id}")
-    @RequireRole(Role.ADMIN)
     public Result<Void> remove(@PathVariable Long id) {
-        knowledgeService.remove(id);
+        knowledgeService.remove(id, LoginUserContext.getUserId(), LoginUserContext.getRole());
         return Result.success();
     }
 }

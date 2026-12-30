@@ -14,5 +14,9 @@ CREATE TABLE IF NOT EXISTS question (
   update_time   DATETIME DEFAULT NULL            COMMENT '更新时间',
   PRIMARY KEY (id),
   KEY idx_landlord (landlord_id),
-  KEY idx_asker (asker_id)
+  KEY idx_asker (asker_id),
+  KEY idx_question_status_time (status, create_time),
+  CONSTRAINT fk_question_house FOREIGN KEY (house_id) REFERENCES house (id) ON DELETE SET NULL,
+  CONSTRAINT fk_question_landlord FOREIGN KEY (landlord_id) REFERENCES `user` (id) ON DELETE SET NULL,
+  CONSTRAINT fk_question_asker FOREIGN KEY (asker_id) REFERENCES `user` (id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'AI问答记录表';

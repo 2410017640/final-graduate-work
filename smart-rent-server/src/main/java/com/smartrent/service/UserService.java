@@ -21,18 +21,23 @@ import java.time.LocalDateTime;
 public class UserService {
 
     private final UserMapper userMapper;
+    private final JwtUtil jwtUtil;
 
     /** BCrypt 密码加密器 */
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public UserService(UserMapper userMapper) {
+    public UserService(UserMapper userMapper, JwtUtil jwtUtil) {
         this.userMapper = userMapper;
+        this.jwtUtil = jwtUtil;
     }
 
     /**
      * 注册：校验参数 → 检查用户名 → 加密密码 → 保存
      */
     public void register(RegisterDTO dto) {
+        if (dto == null) {
+            throw new BusinessException("请求参数不能为空");
+        }
         // 1. 参数校验
         if (dto.getUsername() == null || dto.getUsername().trim().isEmpty()) {
             throw new BusinessException("用户名不能为空");
@@ -67,6 +72,9 @@ public class UserService {
      * 登录：查用户 → 校验密码 → 校验状态 → 生成令牌
      */
     public LoginVO login(LoginDTO dto) {
+        if (dto == null || dto.getUsername() == null || dto.getPassword() == null) {
+            throw new BusinessException("用户名和密码不能为空");
+        }
         // 1. 按用户名查用户
         User user = userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
@@ -83,7 +91,7 @@ public class UserService {
         }
         // 4. 生成令牌并返回
         LoginVO vo = new LoginVO();
-        vo.setToken(JwtUtil.createToken(user.getId(), user.getUsername(), user.getRole()));
+        vo.setToken(jwtUtil.createToken(user.getId(), user.getUsername(), user.getRole()));
         vo.setUser(user);
         return vo;
     }
