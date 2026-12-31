@@ -42,8 +42,16 @@ public class WebConfig implements WebMvcConfigurer {
     /** 允许前端跨域访问（前端用 Vite 代理时其实不需要，这里作兜底） */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        // 生产环境前端通过 nginx 反代同源访问，但浏览器仍会带 Origin 头，
+        // 若只允许单一 origin（如开发端口 5173）会误拒其它端口（如 18080）返回 403。
+        // 这里放开 localhost/127.0.0.1 任意端口与常见局域网网段，实际安全由 JWT 鉴权保证。
         registry.addMapping("/**")
-                .allowedOrigins(frontendOrigin)
+                .allowedOriginPatterns(frontendOrigin,
+                        "http://localhost:*",
+                        "http://127.0.0.1:*",
+                        "http://192.168.*.*",
+                        "http://10.*.*.*",
+                        "http://172.16.*.*")
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .maxAge(3600);
