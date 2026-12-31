@@ -28,7 +28,8 @@ public class QaService {
     private static final String[] KEYWORDS = {
             "押金", "合同", "退租", "退房", "费用", "合租", "宠物", "养宠物", "水电", "燃气",
             "维修", "违约", "提前", "通知", "中介", "中介费", "租金", "入住", "租房", "短租",
-            "看房", "物业", "损坏", "检查", "东西", "价格", "便宜", "流程"
+            "看房", "物业", "损坏", "检查", "东西", "价格", "便宜", "流程",
+            "钓鱼", "垂钓", "湖", "江", "河", "池塘", "小溪", "溪流", "水域", "河边", "湖边", "临水"
     };
 
     private final QuestionMapper questionMapper;
@@ -82,7 +83,7 @@ public class QaService {
             q.setStatus(Question.STATUS_ANSWERED);
             q.setAnsweredByKb(1);
         } else {
-            q.setAnswer(null);
+            q.setAnswer("房东尚未补充这方面的信息，请耐心等待房东补充。");
             q.setStatus(Question.STATUS_PENDING);
             q.setAnsweredByKb(0);
         }

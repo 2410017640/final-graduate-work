@@ -1,17 +1,13 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { listHouses, filterHouses, searchHouses, semanticSearch, listTags } from '../api'
+import { listHouses, filterHouses, searchHouses, listTags } from '../api'
 
 const router = useRouter()
 const houses = ref([])
 const tags = ref([])
 const loading = ref(false)
 const nlQuery = ref('')
-// 搜索模式：nl=自然语言筛选，semantic=AI 语义检索（识别非预制特征）
-const searchMode = ref('nl')
-// 语义检索时每个房源的命中特征（houseId -> string[]）
-const matchedFeatures = ref({})
 
 const filters = reactive({
   rentType: null,   // null 全部 / 1 整租 / 2 合租
@@ -99,26 +95,11 @@ async function nlSearch() {
   if (!keyword) { load(); return }
   loading.value = true
   try {
-    if (searchMode.value === 'semantic') {
-      // AI 语义检索：识别标签体系之外的描述特征
-      const results = await semanticSearch(keyword)
-      matchedFeatures.value = Object.fromEntries(
-        results.map(it => [it.house.id, it.matchedFeatures || []])
-      )
-      houses.value = results.map(it => it.house)
-    } else {
-      matchedFeatures.value = {}
-      houses.value = await searchHouses(keyword)
-    }
+    houses.value = await searchHouses(keyword)
     resetPage()
   } finally {
     loading.value = false
   }
-}
-
-function switchMode(m) {
-  searchMode.value = m
-  if (nlQuery.value.trim()) nlSearch()
 }
 
 function pickType(t) {
@@ -141,7 +122,6 @@ function clearAll() {
   filters.tagIds = []
   filters.keyword = ''
   nlQuery.value = ''
-  matchedFeatures.value = {}
   resetPage()
   load()
 }
@@ -160,17 +140,14 @@ onMounted(async () => {
         <input
           v-model="nlQuery"
           class="search-input"
-          :placeholder="searchMode === 'semantic'
-            ? 'AI 语义检索：描述任何特征，如：附近有湖的房子 / 采光好的南向两居室'
-            : '输入小区、商圈、地铁，或自然语言描述，如：近地铁的两居室 4000以内'"
+          placeholder="输入小区、商圈、地铁，或自然语言描述，如：近地铁的两居室 4000以内"
           @keyup.enter="nlSearch"
         />
         <button class="search-btn" @click="nlSearch">搜索</button>
       </div>
       <div class="mode-row">
-        <a class="mode-item" :class="{ on: searchMode === 'nl' }" @click="switchMode('nl')">智能筛选</a>
-        <a class="mode-item" :class="{ on: searchMode === 'semantic' }" @click="switchMode('semantic')">AI 语义检索</a>
-        <span class="mode-tip">AI 语义检索可识别标签体系之外的房源特征</span>
+        <span class="mode-item on">自然语言筛选</span>
+        <span class="mode-tip">AI 只负责解析为预设标签和筛选条件，结果由数据库筛选</span>
       </div>
     </div>
 
@@ -225,10 +202,6 @@ onMounted(async () => {
           <div class="house-tags">
             <span v-for="t in (h.tags || [])" :key="t.id" class="tag-chip">{{ t.name }}</span>
             <span class="tag-chip tag-type">{{ h.rentType === 2 ? '合租' : '整租' }}</span>
-          </div>
-          <div v-if="matchedFeatures[h.id] && matchedFeatures[h.id].length" class="ai-matched">
-            <span class="ai-badge">AI 命中</span>
-            <span v-for="f in matchedFeatures[h.id]" :key="f" class="tag-chip tag-ai">{{ f }}</span>
           </div>
           <div class="house-landlord">房东：{{ h.landlordName || '—' }}</div>
         </div>
@@ -292,16 +265,6 @@ onMounted(async () => {
 .mode-item.on { background: #fff3ec; color: var(--brand-orange); font-weight: 600; }
 .mode-tip { margin-left: 8px; color: #bbb; font-size: 12px; }
 
-.ai-matched { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-.ai-badge {
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  background: var(--brand-orange);
-  border-radius: 3px;
-  padding: 2px 6px;
-}
-.tag-ai { color: var(--brand-orange); background: #fff3ec; }
 
 /* 分类栏 */
 .cat-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 16px; }

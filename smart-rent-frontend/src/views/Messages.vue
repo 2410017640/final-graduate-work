@@ -244,7 +244,7 @@ onMounted(() => {
                   <el-tag v-else size="small" type="primary">人工回答</el-tag>
                   <div style="white-space:pre-line; margin-top:6px">{{ item.answer }}</div>
                 </div>
-                <div v-else class="a pending">待回答</div>
+                <div v-else class="a pending">{{ item.answer || '房东尚未补充这方面的信息，请耐心等待房东补充。' }}</div>
               </el-timeline-item>
             </el-timeline>
             <el-empty v-else-if="!qaLoading" description="还没有提问" :image-size="60" />

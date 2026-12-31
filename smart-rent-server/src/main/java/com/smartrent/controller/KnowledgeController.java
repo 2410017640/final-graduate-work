@@ -1,9 +1,7 @@
 package com.smartrent.controller;
 
 import com.smartrent.common.LoginUserContext;
-import com.smartrent.common.RequireRole;
 import com.smartrent.common.Result;
-import com.smartrent.common.Role;
 import com.smartrent.dto.KnowledgeDTO;
 import com.smartrent.entity.Knowledge;
 import com.smartrent.service.KnowledgeService;
@@ -24,7 +22,7 @@ import java.util.List;
  *
  * 权限说明（角色已简化为 USER / ADMIN）：
  * - 列表/搜索：按角色返回公共知识和可访问的房源知识
- * - 增删改：仅 ADMIN；知识条目不再由回答自动沉淀
+ * - 房源知识增删改：房源所属用户或 ADMIN；公共知识仅 ADMIN
  */
 @RestController
 @RequestMapping("/knowledge")
@@ -52,24 +50,21 @@ public class KnowledgeController {
                 LoginUserContext.getUserId(), LoginUserContext.getRole()));
     }
 
-    /** 管理员新增知识 */
+    /** 新增知识：用户只能新增自己房源的知识，公共知识由 ADMIN 维护 */
     @PostMapping
-    @RequireRole(Role.ADMIN)
     public Result<Long> create(@RequestBody KnowledgeDTO dto) {
         return Result.success(knowledgeService.create(dto, LoginUserContext.getUserId(), LoginUserContext.getRole()));
     }
 
-    /** 管理员修改知识 */
+    /** 修改知识：用户只能修改自己房源的知识 */
     @PutMapping("/{id}")
-    @RequireRole(Role.ADMIN)
     public Result<Void> update(@PathVariable Long id, @RequestBody KnowledgeDTO dto) {
         knowledgeService.update(id, dto, LoginUserContext.getUserId(), LoginUserContext.getRole());
         return Result.success();
     }
 
-    /** 管理员删除知识 */
+    /** 删除知识：用户只能删除自己房源的知识 */
     @DeleteMapping("/{id}")
-    @RequireRole(Role.ADMIN)
     public Result<Void> remove(@PathVariable Long id) {
         knowledgeService.remove(id, LoginUserContext.getUserId(), LoginUserContext.getRole());
         return Result.success();

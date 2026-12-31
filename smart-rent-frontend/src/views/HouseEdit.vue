@@ -2,29 +2,19 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { publishHouse, updateHouse, myHouses, listTags, aiSuggestTags } from '../api'
+import { publishHouse, updateHouse, myHouses, listTags } from '../api'
 
 const route = useRoute()
 const router = useRouter()
 const editId = route.params.id ? Number(route.params.id) : null
 
 const tags = ref([])
-const suggested = ref([])
 const saving = ref(false)
 
 const form = reactive({
   title: '', description: '', address: '', area: null, roomCount: null, hallCount: null,
   rent: null, rentType: 1, orientation: '', floor: null, totalFloor: null, images: '', tagIds: []
 })
-
-async function suggest() {
-  if (!form.title && !form.description) { ElMessage.warning('先填写标题或描述'); return }
-  suggested.value = await aiSuggestTags({ title: form.title, description: form.description })
-}
-
-function addTag(t) {
-  if (!form.tagIds.includes(t.id)) form.tagIds.push(t.id)
-}
 
 async function save() {
   if (!form.title) { ElMessage.warning('请填写标题'); return }
@@ -89,13 +79,6 @@ onMounted(async () => {
           <el-option v-for="t in tags" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
       </el-form-item>
-      <el-form-item>
-        <el-button @click="suggest">✨ AI 根据标题/描述推荐标签</el-button>
-        <div v-if="suggested.length" style="margin-top:8px">
-          <span class="tip">AI 推荐（点击添加）：</span>
-          <el-tag v-for="t in suggested" :key="t.id" class="sug" @click="addTag(t)">{{ t.name }}</el-tag>
-        </div>
-      </el-form-item>
       <el-button type="primary" :loading="saving" @click="save">{{ editId ? '保存' : '发布' }}</el-button>
       <el-button @click="router.push('/landlord')">返回</el-button>
     </el-form>
@@ -103,6 +86,4 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.sug { cursor: pointer; margin: 0 6px 6px 0; }
-.tip { color: #999; font-size: 13px; }
 </style>
