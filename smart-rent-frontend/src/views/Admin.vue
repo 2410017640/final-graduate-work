@@ -64,6 +64,9 @@ async function loadCats() {
 
 // ===== 移动条目：点条目上的「移动」选目标分组（比拖拽稳定） =====
 async function moveItem(kind, item, targetGroupName) {
+  // 防误触保险：目标必须是分组列表里的名字（含"未分类"），否则直接忽略
+  const valid = [...tagCats.value, ...kbCats.value].some(c => c.name === targetGroupName) || targetGroupName === '未分类'
+  if (!valid) return
   const target = targetGroupName === '未分类' ? '' : targetGroupName
   if ((item.category || '') === target) return
   try {
@@ -210,22 +213,24 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
             </template>
             <div class="chip-list">
               <div v-for="t in g.items" :key="t.id" class="tag-chip">
-                <span class="chip-name">{{ t.name }}</span>
-                <el-button link size="small" @click="openTag(t)">编辑</el-button>
-                <el-button link size="small" type="danger" @click="delTag(t.id)">删除</el-button>
-                <el-dropdown trigger="click" @command="name => moveItem('tag', t, name)">
-                  <el-button link size="small" @click.stop>移动</el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item
-                        v-for="target in tagGroups"
-                        :key="target.name"
-                        :command="target.name"
-                        :disabled="target.name === g.name"
-                      >{{ target.name }}</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <span class="chip-name" :title="t.name">{{ t.name }}</span>
+                <span class="chip-ops">
+                  <el-dropdown trigger="click" @command="name => moveItem('tag', t, name)">
+                    <button class="chip-op" title="移动到其他分组" @click.stop><el-icon><Rank /></el-icon></button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item
+                          v-for="target in tagGroups"
+                          :key="target.name"
+                          :command="target.name"
+                          :disabled="target.name === g.name"
+                        >{{ target.name }}</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                  <button class="chip-op op-edit" title="编辑标签" @click="openTag(t)"><el-icon><EditPen /></el-icon></button>
+                  <button class="chip-op op-del" title="删除标签" @click="delTag(t.id)"><el-icon><Delete /></el-icon></button>
+                </span>
               </div>
               <span v-if="!g.items.length" class="empty-hint">暂无标签，可在其他分组「移动」过来</span>
             </div>
@@ -255,10 +260,8 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
               <div v-for="k in g.items" :key="k.id" class="kb-row">
                 <span class="kb-q" @click="toggleKbRow(k)" :title="k.question">{{ k.id }} · {{ k.question }}</span>
                 <span class="group-ops">
-                  <el-button link size="small" @click="openKb(k)">编辑</el-button>
-                  <el-button link size="small" type="danger" @click="delKb(k.id)">删除</el-button>
                   <el-dropdown trigger="click" @command="name => moveItem('kb', k, name)">
-                    <el-button link size="small" @click.stop>移动</el-button>
+                    <button class="chip-op" title="移动到其他分类" @click.stop><el-icon><Rank /></el-icon></button>
                     <template #dropdown>
                       <el-dropdown-menu>
                         <el-dropdown-item
@@ -270,6 +273,8 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
                       </el-dropdown-menu>
                     </template>
                   </el-dropdown>
+                  <button class="chip-op op-edit" title="编辑知识" @click="openKb(k)"><el-icon><EditPen /></el-icon></button>
+                  <button class="chip-op op-del" title="删除知识" @click="delKb(k.id)"><el-icon><Delete /></el-icon></button>
                 </span>
                 <div class="ans" :class="{ open: expandedKb.has(k.id) }" @click="toggleKbRow(k)">{{ k.answer }}</div>
               </div>
@@ -363,14 +368,46 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
 .tag-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
+  position: relative;
+  padding: 4px 12px;
   background: #f5f6f8;
   border: 1px solid #e4e7ed;
   border-radius: 16px;
   font-size: 13px;
 }
-.chip-name { color: #333; }
+.chip-name {
+  color: #333;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 操作图标：hover 时浮现在 chip 右侧，平时隐藏，与标签名视觉分离 */
+.chip-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.tag-chip:hover .chip-ops { opacity: 1; }
+.chip-op {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #909399;
+  cursor: pointer;
+  font-size: 13px;
+}
+.chip-op:hover { background: #e9ebee; color: #409eff; }
+.chip-op.op-edit:hover { background: #ecf5ff; color: #409eff; }
+.chip-op.op-del:hover { background: #fef0f0; color: #f56c6c; }
 .empty-hint { color: #bbb; font-size: 12px; padding: 6px; }
 
 .kb-row-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
