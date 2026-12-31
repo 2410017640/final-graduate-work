@@ -13,11 +13,13 @@ const username = computed(() => auth.user?.nickname || auth.user?.username || ''
 const roleName = { ADMIN: '管理员', LANDLORD: '房东', TENANT: '租客' }
 
 const navs = computed(() => {
+  const qaLabel = role.value === 'TENANT' ? 'AI问答' : '租客咨询'
+  const apptLabel = role.value === 'LANDLORD' ? '收到的预约' : '我的预约'
   const base = [
     { path: '/', label: '找房' },
     { path: '/ai-find', label: 'AI找房' },
-    { path: '/qa', label: 'AI问答' },
-    { path: '/appointments', label: '我的预约' }
+    { path: '/qa', label: qaLabel },
+    { path: '/appointments', label: apptLabel }
   ]
   if (role.value === 'LANDLORD') base.push({ path: '/landlord', label: '房东中心' })
   if (role.value === 'ADMIN') base.push({ path: '/admin', label: '管理后台' })

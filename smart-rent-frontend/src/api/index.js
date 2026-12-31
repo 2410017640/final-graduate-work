@@ -26,7 +26,12 @@ request.interceptors.response.use(
     return Promise.reject(body)
   },
   err => {
-    ElMessage.error('网络错误或后端服务未启动')
+    // 服务端有响应时（403/500 等业务错误），显示后端返回的具体原因
+    if (err.response && err.response.data && err.response.data.message) {
+      ElMessage.error(err.response.data.message)
+    } else {
+      ElMessage.error('网络错误或后端服务未启动')
+    }
     return Promise.reject(err)
   }
 )
