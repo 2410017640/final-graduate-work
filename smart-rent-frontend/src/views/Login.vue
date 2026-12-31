@@ -10,10 +10,11 @@ const form = reactive({ username: '', password: '' })
 const loading = ref(false)
 const roleTab = ref('USER')
 
-// 两种身份的演示账号（密码统一 123456）；普通用户既可找房也可发布房源/咨询/预约
+// 演示账号（密码统一 123456）；普通用户既可找房也可发布房源/咨询/预约
 const demos = {
   USER: { username: 'user', label: '用户', desc: '找房 · 发布房源 · 咨询预约' },
-  ADMIN: { username: 'admin', label: '管理员', desc: '房源审核 · 全部问答管理' }
+  USER2: { username: 'user2', label: '测试用户', desc: '普通用户权限' },
+  ADMIN: { username: 'admin', label: '管理员', desc: '房源审核 · 内容管理' }
 }
 
 function pickRole(r) {

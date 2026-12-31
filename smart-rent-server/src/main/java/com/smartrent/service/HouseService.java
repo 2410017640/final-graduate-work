@@ -93,6 +93,8 @@ public class HouseService {
         house.setFloor(dto.getFloor());
         house.setTotalFloor(dto.getTotalFloor());
         house.setImages(dto.getImages());
+        // 修改后需重新审核：状态重置为待审核
+        house.setStatus(House.STATUS_PENDING);
         house.setUpdateTime(LocalDateTime.now());
         houseMapper.updateById(house);
         // 重新设置房源-标签关系
@@ -267,28 +269,55 @@ public class HouseService {
         return house;
     }
 
+    /** 朝向只允许标准方位词，防止乱填数字或符号 */
+    private static final Set<String> ORIENTATIONS = Set.of(
+            "东", "南", "西", "北", "东南", "西南", "东北", "西北", "南北", "东西", "东西南北");
+
     private void validatePublishDTO(HousePublishDTO dto) {
         if (dto == null || StringUtils.isBlank(dto.getTitle())) {
             throw new BusinessException("房源标题不能为空");
         }
-        if (dto.getRent() == null || dto.getRent().signum() < 0) {
-            throw new BusinessException("租金必须是非负数");
+        if (dto.getTitle().length() > 100) {
+            throw new BusinessException("房源标题不能超过 100 字");
         }
-        if (dto.getArea() != null && dto.getArea().signum() < 0) {
-            throw new BusinessException("面积必须是非负数");
+        if (dto.getRentType() != null && dto.getRentType() != 1 && dto.getRentType() != 2) {
+            throw new BusinessException("租赁方式只能是整租或合租");
         }
-        if (dto.getRoomCount() != null && dto.getRoomCount() < 0) {
-            throw new BusinessException("室数不能为负数");
+        if (dto.getRent() == null || dto.getRent().signum() <= 0) {
+            throw new BusinessException("月租必须大于 0");
         }
-        if (dto.getFloor() != null && dto.getFloor() < 0) {
-            throw new BusinessException("楼层不能为负数");
+        if (dto.getRent().compareTo(new java.math.BigDecimal("100")) < 0
+                || dto.getRent().compareTo(new java.math.BigDecimal("100000")) > 0) {
+            throw new BusinessException("月租应在 100 ~ 100000 元之间");
         }
-        if (dto.getTotalFloor() != null && dto.getTotalFloor() < 0) {
-            throw new BusinessException("总楼层不能为负数");
+        if (dto.getArea() == null || dto.getArea().signum() <= 0) {
+            throw new BusinessException("面积必须大于 0");
+        }
+        if (dto.getArea().compareTo(new java.math.BigDecimal("5")) < 0
+                || dto.getArea().compareTo(new java.math.BigDecimal("2000")) > 0) {
+            throw new BusinessException("面积应在 5 ~ 2000 平米之间");
+        }
+        if (dto.getRoomCount() == null || dto.getRoomCount() < 1 || dto.getRoomCount() > 10) {
+            throw new BusinessException("室数应为 1 ~ 10 之间的整数");
+        }
+        if (dto.getHallCount() == null || dto.getHallCount() < 0 || dto.getHallCount() > 10) {
+            throw new BusinessException("厅数应为 0 ~ 10 之间的整数");
+        }
+        if (dto.getFloor() != null && dto.getFloor() < 1) {
+            throw new BusinessException("楼层不能小于 1");
+        }
+        if (dto.getTotalFloor() != null && dto.getTotalFloor() < 1) {
+            throw new BusinessException("总楼层不能小于 1");
         }
         if (dto.getFloor() != null && dto.getTotalFloor() != null
                 && dto.getFloor() > dto.getTotalFloor()) {
             throw new BusinessException("楼层不能高于总楼层");
+        }
+        if (StringUtils.isNotBlank(dto.getOrientation()) && !ORIENTATIONS.contains(dto.getOrientation().trim())) {
+            throw new BusinessException("朝向只能是：东/南/西/北/东南/西南/东北/西北/南北/东西/东西南北");
+        }
+        if (dto.getAddress() != null && dto.getAddress().length() > 200) {
+            throw new BusinessException("地址不能超过 200 字");
         }
     }
 

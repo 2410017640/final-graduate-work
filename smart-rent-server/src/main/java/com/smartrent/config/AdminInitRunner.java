@@ -36,6 +36,7 @@ public class AdminInitRunner implements CommandLineRunner {
         migrateLegacyRoles();
         seedUser(adminUsername, adminPassword, "系统管理员", "ADMIN");
         seedUser("user", "123456", "演示用户", "USER");
+        seedUser("user2", "123456", "演示用户二", "USER");
     }
 
     /** 旧版角色（房东/租客分离）统一迁移为 USER，原账号可直接登录 */

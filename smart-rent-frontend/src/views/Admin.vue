@@ -55,6 +55,14 @@ function openKb(k) {
     : { id: null, question: '', answer: '', category: '' })
   kbDialog.value = true
 }
+
+// 点击行展开/收起完整答案
+const expandedKb = ref(new Set())
+function toggleKbRow(row) {
+  const s = new Set(expandedKb.value)
+  if (s.has(row.id)) { s.delete(row.id) } else { s.add(row.id) }
+  expandedKb.value = s
+}
 async function saveKb() {
   if (!kbForm.question) { ElMessage.warning('请填写问题'); return }
   if (kbForm.id) { await updateKnowledge(kbForm.id, kbForm); } else { await createKnowledge(kbForm); }
@@ -111,15 +119,23 @@ onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
       </el-tab-pane>
 
       <el-tab-pane label="知识库管理" name="knowledge">
-        <el-button type="primary" size="small" style="margin-bottom:12px" @click="openKb(null)">新增知识</el-button>
-        <el-table :data="knowledges" border>
+        <div style="margin-bottom:12px;display:flex;align-items:center;gap:12px">
+          <el-button type="primary" size="small" @click="openKb(null)">新增知识</el-button>
+          <span class="kb-tip">答案默认收起，点击所在行可展开查看完整答案</span>
+        </div>
+        <el-table :data="knowledges" border @row-click="toggleKbRow" :row-style="{ cursor: 'pointer' }">
           <el-table-column prop="id" label="ID" width="60" />
-          <el-table-column prop="question" label="问题" />
+          <el-table-column prop="question" label="问题" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="answer" label="答案" min-width="260">
+            <template #default="{ row }">
+              <div class="ans" :class="{ open: expandedKb.has(row.id) }">{{ row.answer }}</div>
+            </template>
+          </el-table-column>
           <el-table-column prop="category" label="分类" width="90" />
           <el-table-column label="操作" width="160">
             <template #default="{ row }">
-              <el-button size="small" @click="openKb(row)">编辑</el-button>
-              <el-button size="small" type="danger" @click="delKb(row.id)">删除</el-button>
+              <el-button size="small" @click.stop="openKb(row)">编辑</el-button>
+              <el-button size="small" type="danger" @click.stop="delKb(row.id)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -179,3 +195,17 @@ onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+.kb-tip { color: #999; font-size: 12px; }
+.ans {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
+  word-break: break-all;
+}
+.ans.open { -webkit-line-clamp: unset; }
+.aq { color: #555; }
+</style>
