@@ -17,7 +17,7 @@ const form = reactive({
 })
 
 // 朝向只允许标准方位词，与后端校验一致
-const orientations = ['东', '南', '西', '北', '东南', '西南', '东北', '西北', '南北', '东西', '东西南北']
+const orientations = ['东', '南', '西', '北', '东南', '西南', '东北', '西北', '南北', '东西']
 
 function checkForm() {
   if (!form.title.trim()) { ElMessage.warning('请填写标题'); return false }

@@ -93,8 +93,9 @@ public class HouseService {
         house.setFloor(dto.getFloor());
         house.setTotalFloor(dto.getTotalFloor());
         house.setImages(dto.getImages());
-        // 修改后需重新审核：状态重置为待审核
+        // 修改后需重新审核：状态重置为待审核，同时清除上次的拒绝原因
         house.setStatus(House.STATUS_PENDING);
+        house.setRejectReason("");
         house.setUpdateTime(LocalDateTime.now());
         houseMapper.updateById(house);
         // 重新设置房源-标签关系
@@ -242,7 +243,8 @@ public class HouseService {
         }
         if (dto.getPass() != null && dto.getPass() == 1) {
             house.setStatus(House.STATUS_APPROVED);
-            house.setRejectReason(null);
+            // 用空串清除旧拒绝原因：updateById 会跳过 null 字段
+            house.setRejectReason("");
         } else {
             if (StringUtils.isBlank(dto.getRejectReason())) {
                 throw new BusinessException("拒绝时必须填写原因");
@@ -271,7 +273,7 @@ public class HouseService {
 
     /** 朝向只允许标准方位词，防止乱填数字或符号 */
     private static final Set<String> ORIENTATIONS = Set.of(
-            "东", "南", "西", "北", "东南", "西南", "东北", "西北", "南北", "东西", "东西南北");
+            "东", "南", "西", "北", "东南", "西南", "东北", "西北", "南北", "东西");
 
     private void validatePublishDTO(HousePublishDTO dto) {
         if (dto == null || StringUtils.isBlank(dto.getTitle())) {
@@ -314,7 +316,7 @@ public class HouseService {
             throw new BusinessException("楼层不能高于总楼层");
         }
         if (StringUtils.isNotBlank(dto.getOrientation()) && !ORIENTATIONS.contains(dto.getOrientation().trim())) {
-            throw new BusinessException("朝向只能是：东/南/西/北/东南/西南/东北/西北/南北/东西/东西南北");
+            throw new BusinessException("朝向只能是：东/南/西/北/东南/西南/东北/西北/南北/东西");
         }
         if (dto.getAddress() != null && dto.getAddress().length() > 200) {
             throw new BusinessException("地址不能超过 200 字");
