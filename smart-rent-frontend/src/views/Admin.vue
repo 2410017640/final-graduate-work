@@ -363,6 +363,8 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
 .group-count { margin-left: 10px; color: #999; font-size: 12px; }
 .group-ops { margin-left: auto; visibility: hidden; }
 .group-head:hover .group-ops { visibility: visible; }
+/* 知识行上的操作图标常显（组标题的重命名/删除仍保留 hover 显示） */
+.kb-row .group-ops { visibility: visible; }
 
 .chip-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
 .tag-chip {
@@ -382,29 +384,27 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 操作图标：hover 时浮现在 chip 右侧，平时隐藏，与标签名视觉分离 */
+/* 操作图标：常显、加粗加深，与标签名视觉分离 */
 .chip-ops {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   margin-left: 4px;
-  opacity: 0;
-  transition: opacity 0.12s;
 }
-.tag-chip:hover .chip-ops { opacity: 1; }
 .chip-op {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 5px;
   background: transparent;
-  color: #909399;
+  color: #555;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 16px;
 }
+.chip-op .el-icon { font-weight: 700; }
 .chip-op:hover { background: #e9ebee; color: #409eff; }
 .chip-op.op-edit:hover { background: #ecf5ff; color: #409eff; }
 .chip-op.op-del:hover { background: #fef0f0; color: #f56c6c; }
