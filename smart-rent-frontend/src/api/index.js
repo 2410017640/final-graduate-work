@@ -71,6 +71,12 @@ export const updateTag = (id, data) => request.put(`/tag/${id}`, data)
 export const deleteTag = (id) => request.delete(`/tag/${id}`)
 export const aiSuggestTags = (data) => request.post('/tag/ai-suggest', data)
 
+// ===== 自定义分组（标签分组/知识分类） =====
+export const listCategories = (type) => request.get('/category/list', { params: { type } })
+export const createCategory = (data) => request.post('/category', data)
+export const renameCategory = (id, data) => request.put(`/category/${id}`, data)
+export const deleteCategory = (id) => request.delete(`/category/${id}`)
+
 // ===== 知识库 =====
 export const listKnowledge = (params) => request.get('/knowledge/list', { params })
 export const searchKnowledge = (q) => request.get('/knowledge/search', { params: { q } })

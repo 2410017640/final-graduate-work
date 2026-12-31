@@ -1,13 +1,21 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { pendingHouses, auditHouse, listTags, createTag, updateTag, deleteTag, listKnowledge, createKnowledge, updateKnowledge, deleteKnowledge, qaAdminPending, qaAdminAnswer } from '../api'
+import {
+  pendingHouses, auditHouse,
+  listTags, createTag, updateTag, deleteTag,
+  listKnowledge, createKnowledge, updateKnowledge, deleteKnowledge,
+  listCategories, createCategory, renameCategory, deleteCategory,
+  qaAdminPending, qaAdminAnswer
+} from '../api'
 
 const active = ref('audit')
 const houses = ref([])
 const tags = ref([])
 const knowledges = ref([])
 const questions = ref([])
+const tagCats = ref([])   // 标签分组（自定义）
+const kbCats = ref([])    // 知识分类（自定义）
 
 // 回答问题对话框
 const answerDialog = ref(false)
@@ -25,24 +33,110 @@ const tagForm = reactive({ id: null, name: '', category: '' })
 
 // 知识对话框
 const kbDialog = ref(false)
-const kbForm = reactive({ id: null, question: '', answer: '', category: '' })
+const kbForm = reactive({ id: null, question: '', answer: '', category: '', houseId: null })
+
+// ===== 分组视图：自定义分组 + 虚拟"未分类"，条目按 category 归组 =====
+// 未分类兜底收容 category 为空、或 category 不在任何自定义分组里的条目，保证不丢
+function buildGroups(cats, items) {
+  const names = new Set(cats.map(c => c.name))
+  const groups = [
+    ...cats.map(c => ({ name: c.name, catId: c.id, custom: true })),
+    { name: '未分类', catId: null, custom: false },
+  ]
+  return groups.map(g => ({
+    ...g,
+    items: items.filter(x => (g.name === '未分类'
+      ? !x.category || !x.category.trim() || !names.has(x.category)
+      : x.category === g.name)),
+  }))
+}
+const tagGroups = computed(() => buildGroups(tagCats.value, tags.value))
+const kbGroups = computed(() => buildGroups(kbCats.value, knowledges.value))
 
 async function loadHouses() { houses.value = await pendingHouses() }
 async function loadTags() { tags.value = await listTags() }
 async function loadKb() { knowledges.value = await listKnowledge({}) }
-
-// 按分类折叠分组：点开一个分类才展开该分类下的条目
-function groupByCategory(list) {
-  const map = new Map()
-  for (const item of list) {
-    const key = item.category || '未分类'
-    if (!map.has(key)) map.set(key, [])
-    map.get(key).push(item)
-  }
-  return [...map.entries()].map(([name, items]) => ({ name, items }))
+async function loadCats() {
+  const [t, k] = await Promise.all([listCategories('TAG'), listCategories('KNOWLEDGE')])
+  tagCats.value = t
+  kbCats.value = k
 }
-const tagGroups = computed(() => groupByCategory(tags.value))
-const kbGroups = computed(() => groupByCategory(knowledges.value))
+
+// ===== 拖拽移动：条目拖到分组标题上松手即归组 =====
+const dragging = ref(null) // { kind: 'tag'|'kb', item }
+const dropHover = ref('')  // 当前拖拽悬停的组名（高亮）
+
+function startMove(kind, item) {
+  dragging.value = { kind, item }
+}
+
+function onDragOver(group) {
+  dropHover.value = group.name
+}
+
+function onDragLeave(group) {
+  if (dropHover.value === group.name) dropHover.value = ''
+}
+
+async function onDrop(group) {
+  dropHover.value = ''
+  const d = dragging.value
+  if (!d) return
+  dragging.value = null
+  const target = group.name === '未分类' ? '' : group.name
+  try {
+    if (d.kind === 'tag') {
+      if (d.item.category === target) return
+      await updateTag(d.item.id, { name: d.item.name, category: target })
+    } else {
+      if (d.item.category === target) return
+      await updateKnowledge(d.item.id, {
+        houseId: d.item.houseId ?? null,
+        question: d.item.question,
+        answer: d.item.answer,
+        category: target,
+      })
+    }
+    ElMessage.success(`已移动到「${group.name}」`)
+    await Promise.all([loadTags(), loadKb(), loadCats()])
+  } catch (e) { /* 拦截器已提示 */ }
+}
+
+// ===== 分组管理：新建 / 重命名 / 删除 =====
+const catDialog = ref(false)
+const catKind = ref('TAG') // TAG | KNOWLEDGE
+const catForm = reactive({ name: '' })
+
+function openCatDialog(kind) {
+  catKind.value = kind
+  catForm.name = ''
+  catDialog.value = true
+}
+async function saveCat() {
+  if (!catForm.name.trim()) { ElMessage.warning('请填写分组名'); return }
+  await createCategory({ type: catKind.value, name: catForm.name.trim() })
+  ElMessage.success('分组已创建，可把条目拖进来')
+  catDialog.value = false
+  await loadCats()
+}
+
+async function renameGroup(group, kind) {
+  const { value } = await ElMessageBox.prompt(`把「${group.name}」重命名为：`, '重命名分组', { inputValue: group.name })
+  const name = (value || '').trim()
+  if (!name || name === group.name) return
+  await renameCategory(group.catId, { name })
+  ElMessage.success('已重命名，组内条目分类已同步')
+  await Promise.all([loadCats(), loadTags(), loadKb()])
+}
+
+async function removeGroup(group) {
+  await ElMessageBox.confirm(
+    `删除分组「${group.name}」后，组内 ${group.items.length} 个条目会归入“未分类”。确认删除？`,
+    '删除分组', { type: 'warning' })
+  await deleteCategory(group.catId)
+  ElMessage.success('分组已删除')
+  await Promise.all([loadCats(), loadTags(), loadKb()])
+}
 
 async function pass(id) { await auditHouse(id, { pass: 1 }); ElMessage.success('已通过'); loadHouses() }
 function openReject(h) { curHouse.value = h; rejectReason.value = ''; rejectDialog.value = true }
@@ -52,7 +146,7 @@ async function submitReject() {
   ElMessage.success('已拒绝'); rejectDialog.value = false; loadHouses()
 }
 
-function openTag(t) { Object.assign(tagForm, t ? { id: t.id, name: t.name, category: t.category } : { id: null, name: '', category: '' }); tagDialog.value = true }
+function openTag(t) { Object.assign(tagForm, t ? { id: t.id, name: t.name, category: t.category } : { id: null, name: '', category: tagCats.value[0]?.name || '' }); tagDialog.value = true }
 async function saveTag() {
   if (!tagForm.name) { ElMessage.warning('请填写标签名'); return }
   if (tagForm.id) { await updateTag(tagForm.id, tagForm); } else { await createTag(tagForm); }
@@ -64,8 +158,8 @@ async function delTag(id) {
 }
 
 function openKb(k) {
-  Object.assign(kbForm, k ? { id: k.id, question: k.question, answer: k.answer, category: k.category }
-    : { id: null, question: '', answer: '', category: '' })
+  Object.assign(kbForm, k ? { id: k.id, question: k.question, answer: k.answer, category: k.category, houseId: k.houseId ?? null }
+    : { id: null, question: '', answer: '', category: kbCats.value[0]?.name || '', houseId: null })
   kbDialog.value = true
 }
 
@@ -94,7 +188,7 @@ async function submitAnswer() {
   ElMessage.success('已回复'); answerDialog.value = false; loadQuestions()
 }
 
-onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
+onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions() })
 </script>
 
 <template>
@@ -117,23 +211,44 @@ onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
       </el-tab-pane>
 
       <el-tab-pane label="标签管理" name="tags">
-        <el-button type="primary" size="small" style="margin-bottom:12px" @click="openTag(null)">新增标签</el-button>
+        <div style="margin-bottom:12px;display:flex;align-items:center;gap:12px">
+          <el-button type="primary" size="small" @click="openTag(null)">新增标签</el-button>
+          <el-button size="small" plain @click="openCatDialog('TAG')">＋ 新建分组</el-button>
+          <span class="kb-tip">按住标签拖到分组标题上即可移动分组</span>
+        </div>
         <el-collapse class="group-collapse">
           <el-collapse-item v-for="g in tagGroups" :key="g.name" :name="g.name">
             <template #title>
-              <span class="group-title">{{ g.name }}</span>
-              <span class="group-count">{{ g.items.length }} 个标签</span>
+              <div
+                class="group-head"
+                :class="{ hover: dropHover === g.name && dragging?.kind === 'tag' }"
+                @dragover.prevent="onDragOver(g)"
+                @dragleave="onDragLeave(g)"
+                @drop.prevent="onDrop(g)"
+              >
+                <span class="group-title">{{ g.name }}</span>
+                <span class="group-count">{{ g.items.length }} 个标签</span>
+                <span v-if="dropHover === g.name && dragging?.kind === 'tag'" class="drop-hint">松手移动到此处</span>
+                <span v-if="g.custom" class="group-ops" @click.stop>
+                  <el-button link size="small" @click.stop="renameGroup(g, 'TAG')">重命名</el-button>
+                  <el-button link size="small" type="danger" @click.stop="removeGroup(g)">删除</el-button>
+                </span>
+              </div>
             </template>
-            <el-table :data="g.items" border size="small">
-              <el-table-column prop="id" label="ID" width="60" />
-              <el-table-column prop="name" label="名称" />
-              <el-table-column label="操作" width="160">
-                <template #default="{ row }">
-                  <el-button size="small" @click="openTag(row)">编辑</el-button>
-                  <el-button size="small" type="danger" @click="delTag(row.id)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
+            <div class="chip-list">
+              <div
+                v-for="t in g.items"
+                :key="t.id"
+                class="tag-chip"
+                draggable="true"
+                @dragstart="startMove('tag', t)"
+              >
+                <span class="chip-name">{{ t.name }}</span>
+                <el-button link size="small" @click="openTag(t)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="delTag(t.id)">删除</el-button>
+              </div>
+              <span v-if="!g.items.length" class="empty-hint">暂无标签，可从其他分组拖入</span>
+            </div>
           </el-collapse-item>
         </el-collapse>
       </el-tab-pane>
@@ -141,29 +256,45 @@ onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
       <el-tab-pane label="知识库管理" name="knowledge">
         <div style="margin-bottom:12px;display:flex;align-items:center;gap:12px">
           <el-button type="primary" size="small" @click="openKb(null)">新增知识</el-button>
-          <span class="kb-tip">按分类折叠；答案默认收起，点击所在行可展开查看完整答案</span>
+          <el-button size="small" plain @click="openCatDialog('KNOWLEDGE')">＋ 新建分类</el-button>
+          <span class="kb-tip">按住问答拖到分类标题上即可移动；答案点击行展开</span>
         </div>
         <el-collapse class="group-collapse">
           <el-collapse-item v-for="g in kbGroups" :key="g.name" :name="g.name">
             <template #title>
-              <span class="group-title">{{ g.name }}</span>
-              <span class="group-count">{{ g.items.length }} 条问答</span>
+              <div
+                class="group-head"
+                :class="{ hover: dropHover === g.name && dragging?.kind === 'kb' }"
+                @dragover.prevent="onDragOver(g)"
+                @dragleave="onDragLeave(g)"
+                @drop.prevent="onDrop(g)"
+              >
+                <span class="group-title">{{ g.name }}</span>
+                <span class="group-count">{{ g.items.length }} 条问答</span>
+                <span v-if="dropHover === g.name && dragging?.kind === 'kb'" class="drop-hint">松手移动到此处</span>
+                <span v-if="g.custom" class="group-ops" @click.stop>
+                  <el-button link size="small" @click.stop="renameGroup(g, 'KNOWLEDGE')">重命名</el-button>
+                  <el-button link size="small" type="danger" @click.stop="removeGroup(g)">删除</el-button>
+                </span>
+              </div>
             </template>
-            <el-table :data="g.items" border size="small" @row-click="toggleKbRow" :row-style="{ cursor: 'pointer' }">
-              <el-table-column prop="id" label="ID" width="60" />
-              <el-table-column prop="question" label="问题" min-width="160" show-overflow-tooltip />
-              <el-table-column prop="answer" label="答案" min-width="260">
-                <template #default="{ row }">
-                  <div class="ans" :class="{ open: expandedKb.has(row.id) }">{{ row.answer }}</div>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="160">
-                <template #default="{ row }">
-                  <el-button size="small" @click.stop="openKb(row)">编辑</el-button>
-                  <el-button size="small" type="danger" @click.stop="delKb(row.id)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
+            <div class="kb-row-list">
+              <div
+                v-for="k in g.items"
+                :key="k.id"
+                class="kb-row"
+                draggable="true"
+                @dragstart="startMove('kb', k)"
+              >
+                <span class="kb-q" @click="toggleKbRow(k)" :title="k.question">{{ k.id }} · {{ k.question }}</span>
+                <span class="group-ops">
+                  <el-button link size="small" @click="openKb(k)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="delKb(k.id)">删除</el-button>
+                </span>
+                <div class="ans" :class="{ open: expandedKb.has(k.id) }" @click="toggleKbRow(k)">{{ k.answer }}</div>
+              </div>
+              <span v-if="!g.items.length" class="empty-hint">暂无问答，可从其他分类拖入</span>
+            </div>
           </el-collapse-item>
         </el-collapse>
       </el-tab-pane>
@@ -190,10 +321,22 @@ onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
     </template>
   </el-dialog>
 
+  <el-dialog v-model="catDialog" :title="catKind === 'TAG' ? '新建标签分组' : '新建知识分类'" width="420px">
+    <el-input v-model="catForm.name" placeholder="输入分组名，如：交通" maxlength="20" />
+    <template #footer>
+      <el-button @click="catDialog = false">取消</el-button>
+      <el-button type="primary" @click="saveCat">创建</el-button>
+    </template>
+  </el-dialog>
+
   <el-dialog v-model="tagDialog" :title="tagForm.id ? '编辑标签' : '新增标签'" width="420px">
     <el-form label-width="60px">
       <el-form-item label="名称"><el-input v-model="tagForm.name" /></el-form-item>
-      <el-form-item label="分组"><el-input v-model="tagForm.category" placeholder="如 交通/户型/设施" /></el-form-item>
+      <el-form-item label="分组">
+        <el-select v-model="tagForm.category" placeholder="选择分组（可选）" clearable style="width:100%">
+          <el-option v-for="g in tagCats" :key="g.id" :label="g.name" :value="g.name" />
+        </el-select>
+      </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="tagDialog = false">取消</el-button>
@@ -205,7 +348,11 @@ onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
     <el-form label-width="60px">
       <el-form-item label="问题"><el-input v-model="kbForm.question" /></el-form-item>
       <el-form-item label="答案"><el-input v-model="kbForm.answer" type="textarea" :rows="3" /></el-form-item>
-      <el-form-item label="分类"><el-input v-model="kbForm.category" placeholder="如 押金/合同/退租" /></el-form-item>
+      <el-form-item label="分类">
+        <el-select v-model="kbForm.category" placeholder="选择分类（可选）" clearable style="width:100%">
+          <el-option v-for="g in kbCats" :key="g.id" :label="g.name" :value="g.name" />
+        </el-select>
+      </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="kbDialog = false">取消</el-button>
@@ -226,15 +373,50 @@ onMounted(() => { loadHouses(); loadTags(); loadKb(); loadQuestions() })
 <style scoped>
 .kb-tip { color: #999; font-size: 12px; }
 .group-collapse { border-top: none; }
+.group-head { display: flex; align-items: center; flex: 1; min-width: 0; }
+.group-head.hover { color: var(--el-color-primary); }
 .group-title { font-weight: 600; color: #444; }
 .group-count { margin-left: 10px; color: #999; font-size: 12px; }
+.drop-hint { margin-left: 10px; color: var(--el-color-primary); font-size: 12px; }
+.group-ops { margin-left: auto; visibility: hidden; }
+.group-head:hover .group-ops { visibility: visible; }
+
+.chip-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  background: #f5f6f8;
+  border: 1px solid #e4e7ed;
+  border-radius: 16px;
+  cursor: grab;
+  font-size: 13px;
+}
+.tag-chip:active { cursor: grabbing; }
+.chip-name { color: #333; }
+.empty-hint { color: #bbb; font-size: 12px; padding: 6px; }
+
+.kb-row-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.kb-row {
+  padding: 6px 10px;
+  background: #fafbfc;
+  border: 1px solid #f0f1f3;
+  border-radius: 6px;
+  cursor: grab;
+}
+.kb-row:active { cursor: grabbing; }
+.kb-q { color: #333; font-size: 13px; }
 .ans {
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  color: #777;
+  font-size: 12px;
   white-space: pre-line;
   word-break: break-all;
+  cursor: pointer;
 }
 .ans.open { -webkit-line-clamp: unset; }
 .aq { color: #555; }
