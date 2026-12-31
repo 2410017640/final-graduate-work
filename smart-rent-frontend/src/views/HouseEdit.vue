@@ -117,6 +117,12 @@ function editKb(item) {
 async function saveKb() {
   if (!kbForm.question.trim()) { ElMessage.warning('请填写问题'); return }
   if (!kbForm.answer.trim()) { ElMessage.warning('请填写答案'); return }
+  // 防重复：本房源已有同问题（且不是正在编辑的这条）时拒绝保存
+  const dup = houseKb.value.find(k => k.id !== kbEditingId.value && k.question === kbForm.question.trim())
+  if (dup) {
+    ElMessage.warning('本房源已有相同问题的知识，请在列表中直接编辑那条')
+    return
+  }
   const payload = { houseId: editId, question: kbForm.question.trim(), answer: kbForm.answer.trim(), category: kbForm.category }
   if (kbEditingId.value) {
     await updateKnowledge(kbEditingId.value, payload)
@@ -133,6 +139,52 @@ async function delKb(item) {
   await deleteKnowledge(item.id)
   ElMessage.success('已删除')
   await loadKb()
+}
+
+// ===== 相似问题联想：输入时从"本房源知识 + 系统默认知识"里找相近问答，避免重复添加 =====
+function simScore(q, question) {
+  if (!question) return 0
+  const query = q.trim()
+  if (question === query) return 100
+  if (question.includes(query)) return 80 - question.indexOf(query)
+  if (query.includes(question)) return 60
+  let s = 0
+  for (const seg of query.split(/[ \t，,。？?、]/).filter(x => x.length >= 2)) {
+    if (question.includes(seg)) s += 20
+  }
+  return s
+}
+
+function querySimilarKb(queryString, cb) {
+  const q = (queryString || '').trim()
+  if (!q || q.length < 2) { cb([]); return }
+  // 本房源知识在前，默认知识在后，各带来源标记
+  const pool = [
+    ...houseKb.value.map(k => ({ ...k, source: 'house', value: k.question })),
+    ...defaultKb.value.map(k => ({ ...k, source: 'default', value: k.question })),
+  ]
+  cb(pool
+    .map(k => ({ ...k, score: simScore(q, k.question) }))
+    .filter(k => k.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6))
+}
+
+function onPickSimilar(item) {
+  if (item.source === 'house') {
+    // 本房源已有：直接切换为编辑那条，避免再建一条重复的
+    kbEditingId.value = item.id
+    kbForm.question = item.question
+    kbForm.answer = item.answer
+    kbForm.category = item.category || '房源'
+    ElMessage.info('本房源已有该问答，已切换为编辑那条')
+  } else {
+    // 默认知识：带入默认答案作底稿，保存后成为本房源覆盖答案
+    kbEditingId.value = null
+    if (!kbForm.answer.trim()) kbForm.answer = item.answer
+    kbForm.category = item.category || '房源'
+    ElMessage.info('已带入默认答案，保存后将成为本房源的覆盖答案')
+  }
 }
 
 // ===== AI 标签推荐：根据标题/描述从预设标签库挑选 =====
@@ -247,7 +299,22 @@ function addTag(t) {
     <!-- 知识编辑对话框 -->
     <el-dialog v-model="kbDialogVisible" :title="kbEditingId ? '编辑本房源知识' : '添加本房源知识'" width="520px">
       <el-form label-width="60px">
-        <el-form-item label="问题"><el-input v-model="kbForm.question" maxlength="100" /></el-form-item>
+        <el-form-item label="问题">
+          <el-autocomplete
+            v-model="kbForm.question"
+            :fetch-suggestions="querySimilarKb"
+            placeholder="输入问题，会自动联想相近的已有问答"
+            style="width:100%"
+            @select="onPickSimilar"
+          >
+            <template #default="{ item }">
+              <div class="sug-row">
+                <span class="sug-q">{{ item.question }}</span>
+                <el-tag size="small" :type="item.source === 'house' ? 'success' : 'info'" class="sug-src">{{ item.source === 'house' ? '本房源已有' : '默认知识' }}</el-tag>
+              </div>
+            </template>
+          </el-autocomplete>
+        </el-form-item>
         <el-form-item label="答案"><el-input v-model="kbForm.answer" type="textarea" :rows="4" maxlength="1000" /></el-form-item>
         <el-form-item label="分类"><el-input v-model="kbForm.category" maxlength="20" /></el-form-item>
       </el-form>
@@ -274,4 +341,7 @@ function addTag(t) {
 .sug { cursor: pointer; margin: 0 6px 6px 0; }
 .sug-tip { color: #999; font-size: 13px; margin-right: 6px; }
 .kb-collapse { border-top: none; }
+.sug-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 22px; }
+.sug-q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sug-src { flex-shrink: 0; }
 </style>
