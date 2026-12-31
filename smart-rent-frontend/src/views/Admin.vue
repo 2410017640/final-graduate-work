@@ -211,6 +211,8 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
             <div class="chip-list">
               <div v-for="t in g.items" :key="t.id" class="tag-chip">
                 <span class="chip-name">{{ t.name }}</span>
+                <el-button link size="small" @click="openTag(t)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="delTag(t.id)">删除</el-button>
                 <el-dropdown trigger="click" @command="name => moveItem('tag', t, name)">
                   <el-button link size="small" @click.stop>移动</el-button>
                   <template #dropdown>
@@ -224,8 +226,6 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
-                <el-button link size="small" @click="openTag(t)">编辑</el-button>
-                <el-button link size="small" type="danger" @click="delTag(t.id)">删除</el-button>
               </div>
               <span v-if="!g.items.length" class="empty-hint">暂无标签，可在其他分组「移动」过来</span>
             </div>
@@ -255,6 +255,8 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
               <div v-for="k in g.items" :key="k.id" class="kb-row">
                 <span class="kb-q" @click="toggleKbRow(k)" :title="k.question">{{ k.id }} · {{ k.question }}</span>
                 <span class="group-ops">
+                  <el-button link size="small" @click="openKb(k)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="delKb(k.id)">删除</el-button>
                   <el-dropdown trigger="click" @command="name => moveItem('kb', k, name)">
                     <el-button link size="small" @click.stop>移动</el-button>
                     <template #dropdown>
@@ -268,8 +270,6 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
                       </el-dropdown-menu>
                     </template>
                   </el-dropdown>
-                  <el-button link size="small" @click="openKb(k)">编辑</el-button>
-                  <el-button link size="small" type="danger" @click="delKb(k.id)">删除</el-button>
                 </span>
                 <div class="ans" :class="{ open: expandedKb.has(k.id) }" @click="toggleKbRow(k)">{{ k.answer }}</div>
               </div>
