@@ -1,8 +1,8 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { publishHouse, updateHouse, myHouses, listTags, listKnowledge, createKnowledge, updateKnowledge, deleteKnowledge, aiSuggestTags } from '../api'
+import { publishHouse, updateHouse, myHouses, listTags, listKnowledge, listCategories, createKnowledge, updateKnowledge, deleteKnowledge, aiSuggestTags } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -75,16 +75,36 @@ onMounted(async () => {
 // 发布房源后默认沿用管理员维护的公共知识库；房主在这里可以为本房源补充/覆盖问答
 const defaultKb = ref([])   // houseId 为空 = 管理员公共默认知识（只读）
 const houseKb = ref([])     // houseId === editId = 本房源知识（可增删改）
+const defaultKbCats = ref([]) // 管理员维护的知识分类（与管理后台同步）
 const expandedKb = ref({})  // 答案过长点击展开
 const kbDialogVisible = ref(false)
 const kbEditingId = ref(null) // null=新增（含覆盖预填），否则是编辑本房源知识
 const kbForm = reactive({ question: '', answer: '', category: '房源' })
+
+// 默认知识按管理员分类分组；管理员在后台新建/重命名/删除分类后，这里自动跟着变
+// 未分类兜底收容 category 为空或不在自定义分组里的条目，保证不丢
+const defaultKbGroups = computed(() => {
+  const names = new Set(defaultKbCats.value.map(c => c.name))
+  const groups = [
+    ...defaultKbCats.value.map(c => ({ name: c.name })),
+    { name: '未分类' },
+  ]
+  return groups.map(g => ({
+    name: g.name,
+    items: defaultKb.value.filter(k => (g.name === '未分类'
+      ? !k.category || !k.category.trim() || !names.has(k.category)
+      : k.category === g.name)),
+  })).filter(g => g.items.length)
+})
 
 async function loadKb() {
   // 后端对房主按 houseId 过滤时返回：本房源知识 + 公共默认知识，前端按 houseId 拆分
   const all = await listKnowledge({ houseId: editId })
   defaultKb.value = (all || []).filter(k => !k.houseId)
   houseKb.value = (all || []).filter(k => k.houseId === editId)
+  try {
+    defaultKbCats.value = await listCategories('KNOWLEDGE')
+  } catch (e) { /* 分组接口失败时退化为单列表 */ }
 }
 
 // 把默认知识预填进对话框，保存后写入本房源的覆盖答案（不动管理员默认知识）
@@ -271,25 +291,32 @@ function addTag(t) {
         </el-table>
         <el-button size="small" type="primary" plain style="margin-top:8px" @click="addKb">添加本房源知识</el-button>
 
-        <!-- 管理员公共默认知识：默认折叠，展开后只读查看，可一键编辑本房源回答 -->
+        <!-- 管理员公共默认知识：按管理员的分类分组折叠，只读查看，可一键编辑本房源回答 -->
         <div class="kb-section-title" style="margin-top:18px">系统默认知识（管理员维护，只读）</div>
         <el-collapse class="kb-collapse">
           <el-collapse-item :title="'展开查看全部默认问答（共 ' + defaultKb.length + ' 条）'" name="kb">
-            <el-table :data="defaultKb" size="small" empty-text="暂无默认知识">
-              <el-table-column prop="question" label="问题" min-width="180" show-overflow-tooltip />
-              <el-table-column label="答案" min-width="220">
-                <template #default="{ row }">
-                  <span class="kb-answer" :class="{ open: expandedKb['d' + row.id] }" @click="expandedKb['d' + row.id] = !expandedKb['d' + row.id]">{{ row.answer }}</span>
+            <el-collapse class="kb-cat-collapse">
+              <el-collapse-item v-for="g in defaultKbGroups" :key="g.name" :name="g.name">
+                <template #title>
+                  <span class="kb-cat-title">{{ g.name }}</span>
+                  <span class="kb-cat-count">{{ g.items.length }} 条</span>
                 </template>
-              </el-table-column>
-              <el-table-column prop="category" label="分类" width="90" />
-              <el-table-column label="操作" width="110">
-                <template #default="{ row }">
-                  <el-button link type="warning" size="small" @click="editAnswer(row)">编辑回答</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <p class="kb-tip" style="margin-top:6px">点“编辑回答”会以默认答案为底稿生成一条本房源的专属答案，不影响管理员的默认知识。</p>
+                <el-table :data="g.items" size="small" empty-text="暂无默认知识">
+                  <el-table-column prop="question" label="问题" min-width="180" show-overflow-tooltip />
+                  <el-table-column label="答案" min-width="220">
+                    <template #default="{ row }">
+                      <span class="kb-answer" :class="{ open: expandedKb['d' + row.id] }" @click="expandedKb['d' + row.id] = !expandedKb['d' + row.id]">{{ row.answer }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="110">
+                    <template #default="{ row }">
+                      <el-button link type="warning" size="small" @click="editAnswer(row)">编辑回答</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </el-collapse-item>
+            </el-collapse>
+            <p class="kb-tip" style="margin-top:6px">分类分组由管理员在后台维护，此处自动同步；点“编辑回答”会以默认答案为底稿生成一条本房源的专属答案，不影响管理员的默认知识。</p>
           </el-collapse-item>
         </el-collapse>
       </template>
@@ -341,6 +368,10 @@ function addTag(t) {
 .sug { cursor: pointer; margin: 0 6px 6px 0; }
 .sug-tip { color: #999; font-size: 13px; margin-right: 6px; }
 .kb-collapse { border-top: none; }
+.kb-cat-collapse { border: 1px solid #ebeef5; border-radius: 4px; }
+.kb-cat-collapse .el-collapse-item__header { background: #fafbfc; font-size: 13px; padding: 0 10px; }
+.kb-cat-title { font-weight: 600; color: #555; }
+.kb-cat-count { margin-left: 8px; color: #999; font-size: 12px; }
 .sug-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 22px; }
 .sug-q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sug-src { flex-shrink: 0; }
