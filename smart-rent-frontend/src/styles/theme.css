@@ -1,0 +1,52 @@
+/* ===== 58 同城风格主题 ===== */
+:root {
+  /* 主色：58 橙 */
+  --el-color-primary: #ff6428;
+  --el-color-primary-light-3: #ff8a5c;
+  --el-color-primary-light-5: #ffab82;
+  --el-color-primary-light-7: #ffcdb0;
+  --el-color-primary-light-8: #ffe0ce;
+  --el-color-primary-light-9: #fff0e7;
+  --el-color-primary-dark-2: #e8521a;
+  /* 价格红 */
+  --price-color: #f5222d;
+  --brand-orange: #ff6428;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #f5f5f5;
+  font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  color: #333;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* 页面容器通用 */
+.page {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* 通用卡片 */
+.wn-card {
+  background: #fff;
+  border-radius: 6px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* 价格红字 */
+.price-red {
+  color: var(--price-color);
+}

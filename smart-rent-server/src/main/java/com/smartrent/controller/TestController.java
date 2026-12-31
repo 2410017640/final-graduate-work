@@ -26,7 +26,7 @@ public class TestController {
 
     /**
      * 验证项目是否启动成功
-     * 浏览器访问：http://localhost:8080/test/hello
+     * 浏览器访问：http://localhost:8081/test/hello
      */
     @GetMapping("/test/hello")
     @RequireRole(Role.ADMIN)
@@ -36,7 +36,7 @@ public class TestController {
 
     /**
      * 验证数据库是否连接成功
-     * 浏览器访问：http://localhost:8080/test/db
+     * 浏览器访问：http://localhost:8081/test/db
      */
     @GetMapping("/test/db")
     @RequireRole(Role.ADMIN)

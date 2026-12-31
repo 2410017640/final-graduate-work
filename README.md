@@ -32,14 +32,14 @@ fin/
    ```
 2. 依次执行 `smart-rent-server/sql/` 下的建表脚本：
    ```bash
-   mysql -uroot -p smart_rent < smart-rent-server/sql/init.sql
-   mysql -uroot -p smart_rent < smart-rent-server/sql/house.sql
-   mysql -uroot -p smart_rent < smart-rent-server/sql/tag.sql
-   mysql -uroot -p smart_rent < smart-rent-server/sql/knowledge.sql
-   mysql -uroot -p smart_rent < smart-rent-server/sql/question.sql
-   mysql -uroot -p smart_rent < smart-rent-server/sql/appointment.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/01_init.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/02_house.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/03_tag.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/04_knowledge.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/05_question.sql
+   mysql -uroot -p smart_rent < smart-rent-server/sql/06_appointment.sql
    ```
-   > 已有旧数据库需要额外执行 `smart-rent-server/sql/migration_v2.sql`。数据库密码通过 `DB_PASSWORD` 设置，不再写入源码。
+   > 现有旧数据库需要额外执行 `smart-rent-server/sql/migration_v2.sql`。带数字前缀的顺序同时适用于 Docker 自动初始化。
 
 ## 二、启动后端（端口 8081）
 方式一（IDEA）：打开 `smart-rent-server`，直接运行 `SmartRentApplication` 主类。
@@ -60,7 +60,7 @@ $env:ADMIN_PASSWORD="管理员初始密码"
 $env:FRONTEND_ORIGIN="http://localhost:5173"
 ```
 
-首次启动会自动播种预置标签和公共租房知识；管理员账号使用 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 创建。
+首次启动会自动播种管理员、房东、租客三个演示账号，以及预置标签和公共租房知识；管理员账号使用 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 创建。
 > 若 8081 被占用或运行时篡改，可加 `-Dserver.port=8081` 强制指定端口。
 
 ## 三、启动前端（端口 5173）
@@ -71,16 +71,32 @@ npm run dev          # 启动后访问 http://localhost:5173
 ```
 > 前端通过 Vite 代理把 `/api` 转发到 `http://localhost:8081`，避免跨域。
 
+## 环境变量
+
+复制 `.env.example` 为 `.env` 后按部署环境修改。Docker 和本地配置均支持：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `DB_PASSWORD` | `123456` | MySQL 密码，生产环境必须修改 |
+| `DB_TIMEZONE` | `Asia/Shanghai` | 数据库时区 |
+| `SERVER_PORT` | `8081` | 后端宿主机端口 |
+| `FRONTEND_PORT` | `80` | Docker 前端宿主机端口 |
+| `JWT_SECRET` | 演示密钥 | JWT 密钥，生产环境必须修改 |
+| `ADMIN_USERNAME` | `admin` | 初始管理员用户名 |
+| `ADMIN_PASSWORD` | `123456` | 初始管理员密码，生产环境必须修改 |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | 开发环境跨域来源 |
+| `DEEPSEEK_API_KEY` | 空 | 大模型 Key，留空时规则降级 |
+
 ## 四、访问与登录
 浏览器打开：**http://localhost:5173**
 
-账号说明：管理员账号由环境变量创建；房东和租客通过注册页面创建，不在源码中预置固定密码。
+演示账号由后端首次启动自动创建，生产环境应通过环境变量覆盖管理员配置并修改默认演示密码。
 
 | 角色 | 用户名 | 说明 |
 |---|---|---|
 | 管理员 | `ADMIN_USERNAME` | 房源审核、公共知识库管理 |
-| 房东 | 注册账号 | 发布/管理房源、补充房源知识、回答问题、处理预约 |
-| 租客 | 注册账号 | 找房、AI 问答、预约看房 |
+| 房东 | `landlord` / `123456` | 发布/管理房源、补充房源知识、回答问题、处理预约 |
+| 租客 | `tenant` / `123456` | 找房、AI 问答、预约看房 |
 
 ## 五、可选：启用真实 AI（DeepSeek）
 系统按“真实大模型优先、规则实现兜底”运行。要启用真实大模型，设置环境变量：

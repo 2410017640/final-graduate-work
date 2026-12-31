@@ -77,8 +77,8 @@ async function search() {
 
 <style scoped>
 .card { cursor: pointer; margin-bottom: 16px; }
-.rent { color: #f56c6c; font-weight: 700; }
+.rent { color: var(--price-color); font-weight: 700; }
 .addr { color: #999; font-size: 12px; margin: 4px 0; }
-.landlord { color: #409eff; font-size: 13px; margin: 2px 0 6px; }
+.landlord { color: #999; font-size: 13px; margin: 2px 0 6px; }
 .match { margin-top: 6px; }
 </style>

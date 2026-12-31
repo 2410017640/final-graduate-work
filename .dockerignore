@@ -1,0 +1,13 @@
+# Docker 构建忽略清单
+.git
+.gitignore
+.workbuddy
+.tmp
+.idea
+*.iml
+node_modules
+dist
+target
+*.log
+.env
+docs
