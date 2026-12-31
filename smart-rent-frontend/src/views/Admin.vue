@@ -62,42 +62,22 @@ async function loadCats() {
   kbCats.value = k
 }
 
-// ===== 拖拽移动：条目拖到分组标题上松手即归组 =====
-const dragging = ref(null) // { kind: 'tag'|'kb', item }
-const dropHover = ref('')  // 当前拖拽悬停的组名（高亮）
-
-function startMove(kind, item) {
-  dragging.value = { kind, item }
-}
-
-function onDragOver(group) {
-  dropHover.value = group.name
-}
-
-function onDragLeave(group) {
-  if (dropHover.value === group.name) dropHover.value = ''
-}
-
-async function onDrop(group) {
-  dropHover.value = ''
-  const d = dragging.value
-  if (!d) return
-  dragging.value = null
-  const target = group.name === '未分类' ? '' : group.name
+// ===== 移动条目：点条目上的「移动」选目标分组（比拖拽稳定） =====
+async function moveItem(kind, item, targetGroupName) {
+  const target = targetGroupName === '未分类' ? '' : targetGroupName
+  if ((item.category || '') === target) return
   try {
-    if (d.kind === 'tag') {
-      if (d.item.category === target) return
-      await updateTag(d.item.id, { name: d.item.name, category: target })
+    if (kind === 'tag') {
+      await updateTag(item.id, { name: item.name, category: target })
     } else {
-      if (d.item.category === target) return
-      await updateKnowledge(d.item.id, {
-        houseId: d.item.houseId ?? null,
-        question: d.item.question,
-        answer: d.item.answer,
+      await updateKnowledge(item.id, {
+        houseId: item.houseId ?? null,
+        question: item.question,
+        answer: item.answer,
         category: target,
       })
     }
-    ElMessage.success(`已移动到「${group.name}」`)
+    ElMessage.success(`已移动到「${targetGroupName}」`)
     await Promise.all([loadTags(), loadKb(), loadCats()])
   } catch (e) { /* 拦截器已提示 */ }
 }
@@ -214,21 +194,14 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
         <div style="margin-bottom:12px;display:flex;align-items:center;gap:12px">
           <el-button type="primary" size="small" @click="openTag(null)">新增标签</el-button>
           <el-button size="small" plain @click="openCatDialog('TAG')">＋ 新建分组</el-button>
-          <span class="kb-tip">按住标签拖到分组标题上即可移动分组</span>
+          <span class="kb-tip">点标签上的「移动」可换分组</span>
         </div>
         <el-collapse class="group-collapse">
           <el-collapse-item v-for="g in tagGroups" :key="g.name" :name="g.name">
             <template #title>
-              <div
-                class="group-head"
-                :class="{ hover: dropHover === g.name && dragging?.kind === 'tag' }"
-                @dragover.prevent="onDragOver(g)"
-                @dragleave="onDragLeave(g)"
-                @drop.prevent="onDrop(g)"
-              >
+              <div class="group-head">
                 <span class="group-title">{{ g.name }}</span>
                 <span class="group-count">{{ g.items.length }} 个标签</span>
-                <span v-if="dropHover === g.name && dragging?.kind === 'tag'" class="drop-hint">松手移动到此处</span>
                 <span v-if="g.custom" class="group-ops" @click.stop>
                   <el-button link size="small" @click.stop="renameGroup(g, 'TAG')">重命名</el-button>
                   <el-button link size="small" type="danger" @click.stop="removeGroup(g)">删除</el-button>
@@ -236,18 +209,25 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
               </div>
             </template>
             <div class="chip-list">
-              <div
-                v-for="t in g.items"
-                :key="t.id"
-                class="tag-chip"
-                draggable="true"
-                @dragstart="startMove('tag', t)"
-              >
+              <div v-for="t in g.items" :key="t.id" class="tag-chip">
                 <span class="chip-name">{{ t.name }}</span>
+                <el-dropdown trigger="click" @command="name => moveItem('tag', t, name)">
+                  <el-button link size="small" @click.stop>移动</el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-for="target in tagGroups"
+                        :key="target.name"
+                        :command="target.name"
+                        :disabled="target.name === g.name"
+                      >{{ target.name }}</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
                 <el-button link size="small" @click="openTag(t)">编辑</el-button>
                 <el-button link size="small" type="danger" @click="delTag(t.id)">删除</el-button>
               </div>
-              <span v-if="!g.items.length" class="empty-hint">暂无标签，可从其他分组拖入</span>
+              <span v-if="!g.items.length" class="empty-hint">暂无标签，可在其他分组「移动」过来</span>
             </div>
           </el-collapse-item>
         </el-collapse>
@@ -257,21 +237,14 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
         <div style="margin-bottom:12px;display:flex;align-items:center;gap:12px">
           <el-button type="primary" size="small" @click="openKb(null)">新增知识</el-button>
           <el-button size="small" plain @click="openCatDialog('KNOWLEDGE')">＋ 新建分类</el-button>
-          <span class="kb-tip">按住问答拖到分类标题上即可移动；答案点击行展开</span>
+          <span class="kb-tip">点问答上的「移动」可换分类；答案点击行展开</span>
         </div>
         <el-collapse class="group-collapse">
           <el-collapse-item v-for="g in kbGroups" :key="g.name" :name="g.name">
             <template #title>
-              <div
-                class="group-head"
-                :class="{ hover: dropHover === g.name && dragging?.kind === 'kb' }"
-                @dragover.prevent="onDragOver(g)"
-                @dragleave="onDragLeave(g)"
-                @drop.prevent="onDrop(g)"
-              >
+              <div class="group-head">
                 <span class="group-title">{{ g.name }}</span>
                 <span class="group-count">{{ g.items.length }} 条问答</span>
-                <span v-if="dropHover === g.name && dragging?.kind === 'kb'" class="drop-hint">松手移动到此处</span>
                 <span v-if="g.custom" class="group-ops" @click.stop>
                   <el-button link size="small" @click.stop="renameGroup(g, 'KNOWLEDGE')">重命名</el-button>
                   <el-button link size="small" type="danger" @click.stop="removeGroup(g)">删除</el-button>
@@ -279,21 +252,28 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
               </div>
             </template>
             <div class="kb-row-list">
-              <div
-                v-for="k in g.items"
-                :key="k.id"
-                class="kb-row"
-                draggable="true"
-                @dragstart="startMove('kb', k)"
-              >
+              <div v-for="k in g.items" :key="k.id" class="kb-row">
                 <span class="kb-q" @click="toggleKbRow(k)" :title="k.question">{{ k.id }} · {{ k.question }}</span>
                 <span class="group-ops">
+                  <el-dropdown trigger="click" @command="name => moveItem('kb', k, name)">
+                    <el-button link size="small" @click.stop>移动</el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item
+                          v-for="target in kbGroups"
+                          :key="target.name"
+                          :command="target.name"
+                          :disabled="target.name === g.name"
+                        >{{ target.name }}</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                   <el-button link size="small" @click="openKb(k)">编辑</el-button>
                   <el-button link size="small" type="danger" @click="delKb(k.id)">删除</el-button>
                 </span>
                 <div class="ans" :class="{ open: expandedKb.has(k.id) }" @click="toggleKbRow(k)">{{ k.answer }}</div>
               </div>
-              <span v-if="!g.items.length" class="empty-hint">暂无问答，可从其他分类拖入</span>
+              <span v-if="!g.items.length" class="empty-hint">暂无问答，可在其他分类「移动」过来</span>
             </div>
           </el-collapse-item>
         </el-collapse>
@@ -374,10 +354,8 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
 .kb-tip { color: #999; font-size: 12px; }
 .group-collapse { border-top: none; }
 .group-head { display: flex; align-items: center; flex: 1; min-width: 0; }
-.group-head.hover { color: var(--el-color-primary); }
 .group-title { font-weight: 600; color: #444; }
 .group-count { margin-left: 10px; color: #999; font-size: 12px; }
-.drop-hint { margin-left: 10px; color: var(--el-color-primary); font-size: 12px; }
 .group-ops { margin-left: auto; visibility: hidden; }
 .group-head:hover .group-ops { visibility: visible; }
 
@@ -390,10 +368,8 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
   background: #f5f6f8;
   border: 1px solid #e4e7ed;
   border-radius: 16px;
-  cursor: grab;
   font-size: 13px;
 }
-.tag-chip:active { cursor: grabbing; }
 .chip-name { color: #333; }
 .empty-hint { color: #bbb; font-size: 12px; padding: 6px; }
 
@@ -403,9 +379,7 @@ onMounted(() => { loadHouses(); loadCats(); loadTags(); loadKb(); loadQuestions(
   background: #fafbfc;
   border: 1px solid #f0f1f3;
   border-radius: 6px;
-  cursor: grab;
 }
-.kb-row:active { cursor: grabbing; }
 .kb-q { color: #333; font-size: 13px; }
 .ans {
   display: -webkit-box;
