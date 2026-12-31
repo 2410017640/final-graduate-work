@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { publishHouse, updateHouse, myHouses, listTags, listKnowledge, createKnowledge, updateKnowledge, deleteKnowledge } from '../api'
+import { publishHouse, updateHouse, myHouses, listTags, listKnowledge, createKnowledge, updateKnowledge, deleteKnowledge, aiSuggestTags } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -10,6 +10,7 @@ const editId = route.params.id ? Number(route.params.id) : null
 
 const tags = ref([])
 const saving = ref(false)
+const suggested = ref([]) // AI 根据标题/描述推荐的标签
 
 const form = reactive({
   title: '', description: '', address: '', area: null, roomCount: null, hallCount: null,
@@ -86,11 +87,13 @@ async function loadKb() {
   houseKb.value = (all || []).filter(k => k.houseId === editId)
 }
 
-// 把公共默认知识预填进对话框，保存后成为本房源的覆盖答案
-function overrideKb(item) {
-  kbEditingId.value = null
+// 把默认知识预填进对话框，保存后写入本房源的覆盖答案（不动管理员默认知识）
+// 若本房源已有同问题的覆盖答案，则直接编辑那一条
+function editAnswer(item) {
+  const existing = houseKb.value.find(k => k.question === item.question)
+  kbEditingId.value = existing ? existing.id : null
   kbForm.question = item.question
-  kbForm.answer = item.answer
+  kbForm.answer = existing ? existing.answer : item.answer
   kbForm.category = item.category || '房源'
   kbDialogVisible.value = true
 }
@@ -131,6 +134,17 @@ async function delKb(item) {
   ElMessage.success('已删除')
   await loadKb()
 }
+
+// ===== AI 标签推荐：根据标题/描述从预设标签库挑选 =====
+async function suggest() {
+  if (!form.title && !form.description) { ElMessage.warning('先填写标题或描述'); return }
+  suggested.value = await aiSuggestTags({ title: form.title, description: form.description })
+  if (!suggested.value.length) ElMessage.info('没有从标签库中匹配到合适的标签')
+}
+
+function addTag(t) {
+  if (!form.tagIds.includes(t.id)) form.tagIds.push(t.id)
+}
 </script>
 
 <template>
@@ -167,6 +181,13 @@ async function delKb(item) {
         <el-select v-model="form.tagIds" multiple placeholder="选择标签" style="width:100%">
           <el-option v-for="t in tags" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
+        <div style="margin-top:8px">
+          <el-button size="small" plain @click="suggest">✨ AI 根据标题/描述推荐标签</el-button>
+          <div v-if="suggested.length" style="margin-top:8px">
+            <span class="sug-tip">AI 推荐（点击添加）：</span>
+            <el-tag v-for="t in suggested" :key="t.id" class="sug" @click="addTag(t)">{{ t.name }}</el-tag>
+          </div>
+        </div>
       </el-form-item>
       <el-button type="primary" :loading="saving" @click="save">{{ editId ? '保存' : '发布' }}</el-button>
       <el-button @click="router.push('/manage')">返回</el-button>
@@ -198,22 +219,27 @@ async function delKb(item) {
         </el-table>
         <el-button size="small" type="primary" plain style="margin-top:8px" @click="addKb">添加本房源知识</el-button>
 
-        <!-- 管理员公共默认知识：只读 + 一键覆盖 -->
+        <!-- 管理员公共默认知识：默认折叠，展开后只读查看，可一键编辑本房源回答 -->
         <div class="kb-section-title" style="margin-top:18px">系统默认知识（管理员维护，只读）</div>
-        <el-table :data="defaultKb" size="small" empty-text="暂无默认知识">
-          <el-table-column prop="question" label="问题" min-width="180" show-overflow-tooltip />
-          <el-table-column label="答案" min-width="220">
-            <template #default="{ row }">
-              <span class="kb-answer" :class="{ open: expandedKb['d' + row.id] }" @click="expandedKb['d' + row.id] = !expandedKb['d' + row.id]">{{ row.answer }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="category" label="分类" width="90" />
-          <el-table-column label="操作" width="150">
-            <template #default="{ row }">
-              <el-button link type="warning" size="small" @click="overrideKb(row)">覆盖为本房源答案</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <el-collapse class="kb-collapse">
+          <el-collapse-item :title="'展开查看全部默认问答（共 ' + defaultKb.length + ' 条）'" name="kb">
+            <el-table :data="defaultKb" size="small" empty-text="暂无默认知识">
+              <el-table-column prop="question" label="问题" min-width="180" show-overflow-tooltip />
+              <el-table-column label="答案" min-width="220">
+                <template #default="{ row }">
+                  <span class="kb-answer" :class="{ open: expandedKb['d' + row.id] }" @click="expandedKb['d' + row.id] = !expandedKb['d' + row.id]">{{ row.answer }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="category" label="分类" width="90" />
+              <el-table-column label="操作" width="110">
+                <template #default="{ row }">
+                  <el-button link type="warning" size="small" @click="editAnswer(row)">编辑回答</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <p class="kb-tip" style="margin-top:6px">点“编辑回答”会以默认答案为底稿生成一条本房源的专属答案，不影响管理员的默认知识。</p>
+          </el-collapse-item>
+        </el-collapse>
       </template>
       <p v-else class="kb-tip" style="margin-top:8px">房源发布成功后，可在编辑页为本房源配置专属知识库。</p>
     </el-form>
@@ -245,4 +271,7 @@ async function delKb(item) {
   white-space: pre-wrap;
 }
 .kb-answer.open { -webkit-line-clamp: unset; }
+.sug { cursor: pointer; margin: 0 6px 6px 0; }
+.sug-tip { color: #999; font-size: 13px; margin-right: 6px; }
+.kb-collapse { border-top: none; }
 </style>

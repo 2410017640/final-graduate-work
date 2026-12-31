@@ -69,6 +69,7 @@ export const listTags = () => request.get('/tag/list')
 export const createTag = (data) => request.post('/tag', data)
 export const updateTag = (id, data) => request.put(`/tag/${id}`, data)
 export const deleteTag = (id) => request.delete(`/tag/${id}`)
+export const aiSuggestTags = (data) => request.post('/tag/ai-suggest', data)
 
 // ===== 知识库 =====
 export const listKnowledge = (params) => request.get('/knowledge/list', { params })
