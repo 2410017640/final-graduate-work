@@ -5,13 +5,8 @@ import { ElMessage } from 'element-plus'
 import { register } from '../api'
 
 const router = useRouter()
-const form = reactive({ username: '', password: '', nickname: '', phone: '', role: 'TENANT' })
+const form = reactive({ username: '', password: '', nickname: '', phone: '' })
 const loading = ref(false)
-
-const roles = [
-  { value: 'TENANT', label: '租客', desc: '找房、AI 问答、预约看房' },
-  { value: 'LANDLORD', label: '房东', desc: '发布与管理房源、回答问题' }
-]
 
 async function submit() {
   if (!form.username || form.password.length < 6) {
@@ -38,20 +33,7 @@ async function submit() {
         <span class="logo-icon">租</span>
         <span class="brand-title">注册账号</span>
       </div>
-      <p class="brand-sub">选择你的身份（管理员账号由系统预置，不开放注册）</p>
-
-      <div class="role-tabs">
-        <div
-          v-for="r in roles"
-          :key="r.value"
-          class="role-item"
-          :class="{ active: form.role === r.value }"
-          @click="form.role = r.value"
-        >
-          <div class="role-label">{{ r.label }}</div>
-          <div class="role-desc">{{ r.desc }}</div>
-        </div>
-      </div>
+      <p class="brand-sub">注册即可找房、发布房源、咨询和预约（管理员账号由系统预置）</p>
 
       <form @submit.prevent="submit">
         <div class="field">

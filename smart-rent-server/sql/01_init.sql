@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS `user` (
     `password`    VARCHAR(100) NOT NULL COMMENT '密码（BCrypt加密）',
     `nickname`    VARCHAR(50)  DEFAULT NULL COMMENT '昵称',
     `phone`       VARCHAR(20)  DEFAULT NULL COMMENT '手机号',
-    `role`        VARCHAR(20)  NOT NULL COMMENT '角色：LANDLORD房东/TENANT房客/ADMIN管理员',
+    `role`        VARCHAR(20)  NOT NULL COMMENT '角色：USER使用用户/ADMIN管理员',
     `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1正常 0禁用',
     `create_time` DATETIME     DEFAULT NULL COMMENT '注册时间',
     PRIMARY KEY (`id`),

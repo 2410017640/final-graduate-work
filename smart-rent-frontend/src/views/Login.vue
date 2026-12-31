@@ -8,13 +8,12 @@ import { auth } from '../store/auth'
 const router = useRouter()
 const form = reactive({ username: '', password: '' })
 const loading = ref(false)
-const roleTab = ref('TENANT')
+const roleTab = ref('USER')
 
-// 三种身份的演示账号（密码统一 123456）
+// 两种身份的演示账号（密码统一 123456）；普通用户既可找房也可发布房源/咨询/预约
 const demos = {
-  TENANT: { username: 'tenant', label: '租客', desc: '找房 · AI 问答 · 预约看房' },
-  LANDLORD: { username: 'landlord', label: '房东', desc: '发布房源 · 回答问题 · 处理预约' },
-  ADMIN: { username: 'admin', label: '管理员', desc: '房源审核 · 标签与知识库管理' }
+  USER: { username: 'user', label: '用户', desc: '找房 · 发布房源 · 咨询预约' },
+  ADMIN: { username: 'admin', label: '管理员', desc: '房源审核 · 全部问答管理' }
 }
 
 function pickRole(r) {
@@ -49,7 +48,7 @@ async function submit() {
         <span class="logo-icon">租</span>
         <span class="brand-title">智能租房</span>
       </div>
-      <p class="brand-sub">选择身份登录，体验对应角色功能</p>
+      <p class="brand-sub">选择身份登录；用户账号可同时找房和出租房源</p>
 
       <div class="role-tabs">
         <div

@@ -20,9 +20,10 @@ import java.util.List;
 /**
  * AI 问答接口
  *
- * 权限说明：
- * - 提问 / 我的提问：登录即可（租客）
- * - 待回答列表 / 回答：仅 LANDLORD（P10 未知问题通知房东）
+ * 权限说明（角色已简化为 USER / ADMIN）：
+ * - 提问 / 我的提问：登录即可
+ * - 待回答列表 / 回答：登录即可（服务层校验问题是否归属自己名下房源）
+ * - 管理员查看全部 / 回答：仅 ADMIN
  */
 @RestController
 @RequestMapping("/qa")
@@ -34,37 +35,33 @@ public class QaController {
         this.qaService = qaService;
     }
 
-    /** 提问（租客） */
+    /** 提问 */
     @PostMapping("/ask")
-    @RequireRole(Role.TENANT)
     public Result<Question> ask(@RequestBody QaAskDTO dto) {
         Long askerId = LoginUserContext.getUserId();
         return Result.success(qaService.ask(askerId, dto.getQuestion(), dto.getHouseId()));
     }
 
-    /** 我的提问（租客） */
+    /** 我的提问 */
     @GetMapping("/my")
-    @RequireRole(Role.TENANT)
     public Result<List<Question>> my() {
         return Result.success(qaService.myQuestions(LoginUserContext.getUserId()));
     }
 
-    /** 待我回答的问题（房东） */
+    /** 待我回答的问题（咨询我名下房源的问题） */
     @GetMapping("/pending")
-    @RequireRole(Role.LANDLORD)
     public Result<List<Question>> pending() {
         return Result.success(qaService.pendingQuestions(LoginUserContext.getUserId()));
     }
 
-    /** 房东回答待处理问题 */
+    /** 回答待处理问题 */
     @PostMapping("/{id}/answer")
-    @RequireRole(Role.LANDLORD)
     public Result<Void> answer(@PathVariable Long id, @RequestBody QaAnswerDTO dto) {
         qaService.answer(id, LoginUserContext.getUserId(), dto.getAnswer());
         return Result.success();
     }
 
-    /** 管理员查看全部待回答问题（含未指定房东的一般问题） */
+    /** 管理员查看全部待回答问题（含未指定房源的一般问题） */
     @GetMapping("/admin/pending")
     @RequireRole(Role.ADMIN)
     public Result<List<Question>> adminPending() {

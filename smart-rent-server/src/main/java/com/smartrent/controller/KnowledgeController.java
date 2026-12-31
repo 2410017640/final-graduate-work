@@ -1,7 +1,6 @@
 package com.smartrent.controller;
 
 import com.smartrent.common.LoginUserContext;
-import com.smartrent.common.RequireRole;
 import com.smartrent.common.Result;
 import com.smartrent.common.Role;
 import com.smartrent.dto.KnowledgeDTO;

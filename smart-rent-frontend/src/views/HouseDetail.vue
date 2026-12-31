@@ -7,7 +7,7 @@ import { auth } from '../store/auth'
 
 const route = useRoute()
 const house = ref(null)
-const canBook = computed(() => auth.role === 'TENANT')
+const canBook = computed(() => auth.isLoggedIn)
 
 const booking = ref({ appointmentTime: '', message: '' })
 const bookingDialog = ref(false)

@@ -26,6 +26,14 @@ request.interceptors.response.use(
     return Promise.reject(body)
   },
   err => {
+    // HTTP 401（未登录/登录过期/账号失效）：清除本地登录态并跳登录页
+    if (err.response && err.response.status === 401) {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      ElMessage.error(err.response.data?.message || '登录已过期，请重新登录')
+      setTimeout(() => { window.location.hash = '#/login'; window.location.reload() }, 500)
+      return Promise.reject(err)
+    }
     // 服务端有响应时（403/500 等业务错误），显示后端返回的具体原因
     if (err.response && err.response.data && err.response.data.message) {
       ElMessage.error(err.response.data.message)

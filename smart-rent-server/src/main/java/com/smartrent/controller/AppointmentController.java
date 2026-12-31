@@ -1,9 +1,7 @@
 package com.smartrent.controller;
 
 import com.smartrent.common.LoginUserContext;
-import com.smartrent.common.RequireRole;
 import com.smartrent.common.Result;
-import com.smartrent.common.Role;
 import com.smartrent.dto.AppointmentCreateDTO;
 import com.smartrent.entity.Appointment;
 import com.smartrent.service.AppointmentService;
@@ -20,10 +18,8 @@ import java.util.List;
 /**
  * 预约看房接口
  *
- * 权限说明：
- * - 预约：仅 TENANT
- * - 我的预约：登录即可
- * - 收到的预约 / 确认：仅 LANDLORD
+ * 权限说明（角色已简化为 USER / ADMIN）：
+ * - 预约 / 我的预约 / 收到的预约 / 确认：登录即可（服务层校验房源归属与本人预约）
  * - 取消：登录即可（服务层校验是否本人）
  */
 @RestController
@@ -36,9 +32,8 @@ public class AppointmentController {
         this.appointmentService = appointmentService;
     }
 
-    /** 预约看房（租客） */
+    /** 预约看房 */
     @PostMapping
-    @RequireRole(Role.TENANT)
     public Result<Long> create(@Valid @RequestBody AppointmentCreateDTO dto) {
         return Result.success(appointmentService.create(LoginUserContext.getUserId(), dto));
     }
@@ -49,16 +44,14 @@ public class AppointmentController {
         return Result.success(appointmentService.my(LoginUserContext.getUserId()));
     }
 
-    /** 房东收到的预约 */
+    /** 我收到的预约（预约我名下房源） */
     @GetMapping("/received")
-    @RequireRole(Role.LANDLORD)
     public Result<List<Appointment>> received() {
         return Result.success(appointmentService.received(LoginUserContext.getUserId()));
     }
 
-    /** 房东确认预约 */
+    /** 确认预约 */
     @PostMapping("/{id}/confirm")
-    @RequireRole(Role.LANDLORD)
     public Result<Void> confirm(@PathVariable Long id) {
         appointmentService.confirm(id, LoginUserContext.getUserId());
         return Result.success();

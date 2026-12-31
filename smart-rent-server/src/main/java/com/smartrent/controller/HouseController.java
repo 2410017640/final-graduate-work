@@ -26,8 +26,8 @@ import java.util.List;
 /**
  * 房源接口：发布/修改/删除/上下架/查询/审核
  *
- * 权限说明：
- * - 发布/修改/删除/上下架/我的房源：仅 LANDLORD，且只能操作自己的房源
+ * 权限说明（角色已简化为 USER / ADMIN）：
+ * - 发布/修改/删除/上下架/我的房源：登录即可，服务层校验只能操作自己的房源
  * - 管理员待审核列表/审核：仅 ADMIN
  * - 公开列表/详情：需登录即可（拦截器保证已登录），但只返回已通过房源
  */
@@ -43,48 +43,42 @@ public class HouseController {
         this.semanticSearchService = semanticSearchService;
     }
 
-    /** 发布房源（房东） */
+    /** 发布房源 */
     @PostMapping("/publish")
-    @RequireRole(Role.LANDLORD)
     public Result<Long> publish(@RequestBody HousePublishDTO dto) {
         return Result.success(houseService.publish(dto));
     }
 
-    /** 修改房源（房东，仅自己的） */
+    /** 修改房源（仅自己的） */
     @PutMapping("/{id}")
-    @RequireRole(Role.LANDLORD)
     public Result<Void> update(@PathVariable Long id, @RequestBody HousePublishDTO dto) {
         houseService.update(id, dto);
         return Result.success();
     }
 
-    /** 删除房源（房东，仅自己的） */
+    /** 删除房源（仅自己的） */
     @DeleteMapping("/{id}")
-    @RequireRole(Role.LANDLORD)
     public Result<Void> remove(@PathVariable Long id) {
         houseService.remove(id);
         return Result.success();
     }
 
-    /** 下架（房东） */
+    /** 下架 */
     @PostMapping("/{id}/offline")
-    @RequireRole(Role.LANDLORD)
     public Result<Void> offline(@PathVariable Long id) {
         houseService.offline(id);
         return Result.success();
     }
 
-    /** 重新上架（房东，重新进入待审核） */
+    /** 重新上架（重新进入待审核） */
     @PostMapping("/{id}/online")
-    @RequireRole(Role.LANDLORD)
     public Result<Void> online(@PathVariable Long id) {
         houseService.online(id);
         return Result.success();
     }
 
-    /** 我的房源（房东） */
+    /** 我的房源 */
     @GetMapping("/my")
-    @RequireRole(Role.LANDLORD)
     public Result<List<House>> my() {
         return Result.success(houseService.myHouses());
     }

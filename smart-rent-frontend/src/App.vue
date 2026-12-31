@@ -10,18 +10,15 @@ const isLoggedIn = computed(() => auth.isLoggedIn)
 const role = computed(() => auth.role)
 const username = computed(() => auth.user?.nickname || auth.user?.username || '')
 
-const roleName = { ADMIN: '管理员', LANDLORD: '房东', TENANT: '租客' }
+const roleName = { ADMIN: '管理员', USER: '用户' }
 
 const navs = computed(() => {
-  const qaLabel = role.value === 'TENANT' ? 'AI问答' : '租客咨询'
-  const apptLabel = role.value === 'LANDLORD' ? '收到的预约' : '我的预约'
+  // 信息架构：找房（含 AI 搜索）/ 个人消息（AI 问答 + 咨询预约）/ 房源管理（我的房源 + 知识库）/ 管理后台
   const base = [
     { path: '/', label: '找房' },
-    { path: '/ai-find', label: 'AI找房' },
-    { path: '/qa', label: qaLabel },
-    { path: '/appointments', label: apptLabel }
+    { path: '/messages', label: '个人消息' },
+    { path: '/manage', label: '房源管理' }
   ]
-  if (role.value === 'LANDLORD') base.push({ path: '/landlord', label: '房东中心' })
   if (role.value === 'ADMIN') base.push({ path: '/admin', label: '管理后台' })
   return base
 })
@@ -52,7 +49,7 @@ function logout() {
         </nav>
         <div class="right">
           <template v-if="isLoggedIn">
-            <router-link v-if="role === 'LANDLORD'" to="/house-edit" class="publish-btn">＋ 发布房源</router-link>
+            <router-link v-if="role !== 'ADMIN'" to="/house-edit" class="publish-btn">＋ 发布房源</router-link>
             <span class="role-tag">{{ roleName[role] }}</span>
             <span class="uname">{{ username }}</span>
             <a class="logout" @click="logout">退出</a>

@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 
 /**
  * 首次启动时创建演示账号；生产环境通过环境变量覆盖账号和密码。
+ * 同时负责把旧版三角色（LANDLORD/TENANT）数据迁移为两角色（USER/ADMIN）。
  */
 @Component
 public class AdminInitRunner implements CommandLineRunner {
@@ -32,9 +33,17 @@ public class AdminInitRunner implements CommandLineRunner {
     @Override
     public void run(String... args) {
         validatePassword(adminPassword, "ADMIN_PASSWORD");
+        migrateLegacyRoles();
         seedUser(adminUsername, adminPassword, "系统管理员", "ADMIN");
-        seedUser("landlord", "123456", "演示房东", "LANDLORD");
-        seedUser("tenant", "123456", "演示租客", "TENANT");
+        seedUser("user", "123456", "演示用户", "USER");
+    }
+
+    /** 旧版角色（房东/租客分离）统一迁移为 USER，原账号可直接登录 */
+    private void migrateLegacyRoles() {
+        User legacy = new User();
+        legacy.setRole("USER");
+        userMapper.update(legacy, new LambdaQueryWrapper<User>()
+                .in(User::getRole, "LANDLORD", "TENANT"));
     }
 
     private void seedUser(String username, String password, String nickname, String role) {

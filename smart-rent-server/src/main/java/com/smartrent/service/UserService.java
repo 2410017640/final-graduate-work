@@ -45,10 +45,8 @@ public class UserService {
         if (dto.getPassword() == null || dto.getPassword().length() < 6) {
             throw new BusinessException("密码长度至少 6 位");
         }
-        // 2. 角色校验：注册只允许房东和房客，管理员由系统内置
-        if (!Role.LANDLORD.equals(dto.getRole()) && !Role.TENANT.equals(dto.getRole())) {
-            throw new BusinessException("注册角色只能是房东或房客");
-        }
+        // 2. 角色固定为 USER：注册用户既可找房也可发布房源/咨询/预约，管理员由系统内置
+        dto.setRole(Role.USER);
         // 3. 用户名唯一性检查
         Long count = userMapper.selectCount(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername().trim()));

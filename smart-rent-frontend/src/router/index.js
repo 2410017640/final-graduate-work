@@ -6,12 +6,17 @@ const routes = [
   { path: '/register', component: () => import('../views/Register.vue') },
   { path: '/', component: () => import('../views/Home.vue') },
   { path: '/house/:id', component: () => import('../views/HouseDetail.vue') },
-  { path: '/ai-find', component: () => import('../views/AiFind.vue') },
-  { path: '/qa', component: () => import('../views/MyQuestions.vue') },
-  { path: '/appointments', component: () => import('../views/Appointments.vue') },
-  { path: '/landlord', component: () => import('../views/Landlord.vue'), meta: { role: 'LANDLORD' } },
-  { path: '/house-edit/:id?', component: () => import('../views/HouseEdit.vue'), meta: { role: 'LANDLORD' } },
-  { path: '/admin', component: () => import('../views/Admin.vue'), meta: { role: 'ADMIN' } }
+  // 个人消息：AI 问答 + 咨询预约统一入口
+  { path: '/messages', component: () => import('../views/Messages.vue') },
+  // 房源管理：我的房源 + 房源知识库
+  { path: '/manage', component: () => import('../views/Manage.vue') },
+  { path: '/house-edit/:id?', component: () => import('../views/HouseEdit.vue') },
+  { path: '/admin', component: () => import('../views/Admin.vue'), meta: { role: 'ADMIN' } },
+  // 旧路径重定向，保证收藏链接不断
+  { path: '/ai-find', redirect: '/' },
+  { path: '/qa', redirect: '/messages' },
+  { path: '/appointments', redirect: '/messages' },
+  { path: '/landlord', redirect: '/manage' }
 ]
 
 const router = createRouter({

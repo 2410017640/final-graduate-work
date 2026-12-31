@@ -31,7 +31,7 @@ public class KnowledgeService {
         this.houseMapper = houseMapper;
     }
 
-    /** 按当前用户权限列出知识；房东只能看到自己的房源知识和公共知识。 */
+    /** 按当前用户权限列出知识；用户能看到公共知识和自己名下房源的知识。 */
     public List<Knowledge> list(String category, Long houseId, Long userId, String role) {
         LambdaQueryWrapper<Knowledge> q = new LambdaQueryWrapper<>();
         if (StringUtils.isNotBlank(category)) {
@@ -41,24 +41,17 @@ public class KnowledgeService {
             if (houseId != null) {
                 q.eq(Knowledge::getHouseId, houseId);
             }
-        } else if (Role.LANDLORD.equals(role)) {
+        } else {
             List<Long> ownedHouseIds = ownedHouseIds(userId);
             if (houseId != null) {
                 if (!ownedHouseIds.contains(houseId)) {
-                    throw new BusinessException("只能查看自己房源的知识");
+                    ensureApprovedHouse(houseId);
                 }
                 q.and(w -> w.eq(Knowledge::getHouseId, houseId).or().isNull(Knowledge::getHouseId));
             } else if (ownedHouseIds.isEmpty()) {
                 q.isNull(Knowledge::getHouseId);
             } else {
                 q.and(w -> w.isNull(Knowledge::getHouseId).or().in(Knowledge::getHouseId, ownedHouseIds));
-            }
-        } else {
-            if (houseId != null) {
-                ensureApprovedHouse(houseId);
-                q.and(w -> w.eq(Knowledge::getHouseId, houseId).or().isNull(Knowledge::getHouseId));
-            } else {
-                q.isNull(Knowledge::getHouseId);
             }
         }
         q.orderByAsc(Knowledge::getId).last("LIMIT " + MAX_LIST_SIZE);
@@ -91,7 +84,7 @@ public class KnowledgeService {
                 .toList();
     }
 
-    /** 新增公共知识或房源知识。房源知识只能由管理员或房源所属房东维护。 */
+    /** 新增公共知识或房源知识。房源知识只能由管理员或房源所属用户维护。 */
     @Transactional
     public Long create(KnowledgeDTO dto, Long userId, String role) {
         validate(dto);
@@ -107,7 +100,7 @@ public class KnowledgeService {
         return k.getId();
     }
 
-    /** 修改知识，房东不能把知识移动到其他房源。 */
+    /** 修改知识，用户不能把知识移动到其他房源。 */
     @Transactional
     public void update(Long id, KnowledgeDTO dto, Long userId, String role) {
         validate(dto);
@@ -129,7 +122,7 @@ public class KnowledgeService {
         knowledgeMapper.updateById(k);
     }
 
-    /** 删除知识，房东只能删除自己房源的知识。 */
+    /** 删除知识，用户只能删除自己房源的知识。 */
     @Transactional
     public void remove(Long id, Long userId, String role) {
         Knowledge k = knowledgeMapper.selectById(id);
@@ -183,7 +176,7 @@ public class KnowledgeService {
         if (house == null) {
             throw new BusinessException("关联房源不存在");
         }
-        if (!Role.ADMIN.equals(role) && (!Role.LANDLORD.equals(role) || !house.getLandlordId().equals(userId))) {
+        if (!Role.ADMIN.equals(role) && !house.getLandlordId().equals(userId)) {
             throw new BusinessException("只能维护自己房源的知识");
         }
     }
