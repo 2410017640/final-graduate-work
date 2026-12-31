@@ -4,7 +4,6 @@ WORKDIR /app
 
 # 先拷贝 pom 单独解析依赖，利用镜像层缓存
 COPY smart-rent-server/pom.xml ./pom.xml
-RUN mvn -B -q dependency:go-offline || true
 
 COPY smart-rent-server/src ./src
 RUN mvn -B -q -DskipTests clean package
