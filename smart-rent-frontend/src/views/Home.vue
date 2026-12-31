@@ -1,13 +1,15 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { listHouses, filterHouses, searchHouses, listTags } from '../api'
+import { listHouses, filterHouses, aiSearchHouses, listTags } from '../api'
 
 const router = useRouter()
 const houses = ref([])
 const tags = ref([])
 const loading = ref(false)
 const nlQuery = ref('')
+// AI 解析出的条件与命中标签，用于直观展示
+const parsed = ref(null) // { chips: [{text, isTag}], condition }
 
 const filters = reactive({
   rentType: null,   // null 全部 / 1 整租 / 2 合租
@@ -95,11 +97,63 @@ async function nlSearch() {
   if (!keyword) { load(); return }
   loading.value = true
   try {
-    houses.value = await searchHouses(keyword)
+    // AI 解析：结构化条件 + 命中的预设标签 + 筛选结果
+    const result = await aiSearchHouses(keyword)
+    const fc = result.condition || {}
+    const matchedTags = result.tags || []
+
+    // 生成直观的解析条件标注
+    const chips = []
+    if (fc.roomCount != null) chips.push({ text: fc.roomCount + '室', isTag: false })
+    if (fc.minRent != null && fc.maxRent != null) chips.push({ text: '租金 ' + fc.minRent + '-' + fc.maxRent + '元', isTag: false })
+    else if (fc.maxRent != null) chips.push({ text: '租金≤' + fc.maxRent + '元', isTag: false })
+    else if (fc.minRent != null) chips.push({ text: '租金≥' + fc.minRent + '元', isTag: false })
+    if (fc.minArea != null) chips.push({ text: '面积≥' + fc.minArea + '㎡', isTag: false })
+    for (const t of matchedTags) chips.push({ text: t.name, isTag: true })
+    if (chips.length === 0 && fc.keyword) chips.push({ text: '关键词：' + fc.keyword, isTag: false })
+    parsed.value = { chips, condition: fc }
+
+    // 把解析出的条件同步到筛选控件上，让筛选栏自动标记
+    filters.roomCount = fc.roomCount ?? null
+    filters.tagIds = fc.tagIds ? [...fc.tagIds] : []
+    filters.keyword = fc.keyword || ''
+    filters.rentRange = matchRentRange(fc.minRent, fc.maxRent)
+    filters.areaRange = matchAreaRange(fc.minArea)
+
+    houses.value = result.houses || []
     resetPage()
   } finally {
     loading.value = false
   }
+}
+
+// 把解析出的租金区间映射到筛选栏的档位（能对上就标记，对不上只显示标注）
+function matchRentRange(min, max) {
+  if (min == null && max == null) return null
+  const nMin = min == null ? null : Number(min)
+  const nMax = max == null ? null : Number(max)
+  // 精确匹配区间档位（如 1500-3000 → 档2）
+  for (let i = 1; i < rentOptions.length - 1; i++) {
+    const o = rentOptions[i]
+    if (o.min != null && o.max != null && nMin === o.min && nMax === o.max) return i
+  }
+  // 只有上限：≤1500 → 档1，≤3000 → 档2，≤5000 → 档3
+  if (nMin == null && nMax != null) {
+    if (nMax <= 1500) return 1
+    if (nMax <= 3000) return 2
+    if (nMax <= 5000) return 3
+  }
+  // 只有下限：≥5000 → 档4
+  if (nMin != null && nMax == null && nMin >= 5000) return 4
+  return null
+}
+
+function matchAreaRange(minArea) {
+  if (minArea == null) return null
+  if (Number(minArea) >= 120) return 4
+  if (Number(minArea) >= 80) return 3
+  if (Number(minArea) >= 50) return 2
+  return 1
 }
 
 function pickType(t) {
@@ -122,6 +176,7 @@ function clearAll() {
   filters.tagIds = []
   filters.keyword = ''
   nlQuery.value = ''
+  parsed.value = null
   resetPage()
   load()
 }
@@ -134,20 +189,27 @@ onMounted(async () => {
 
 <template>
   <div class="page home">
-    <!-- 搜索区 -->
+    <!-- 搜索区（AI 解析找房） -->
     <div class="wn-card search-box">
       <div class="search-row">
         <input
           v-model="nlQuery"
           class="search-input"
-          placeholder="输入小区、商圈、地铁，或自然语言描述，如：近地铁的两居室 4000以内"
+          placeholder="用一句话描述需求，AI 解析为筛选条件和标签，如：近地铁的两居室 4000以内"
           @keyup.enter="nlSearch"
         />
-        <button class="search-btn" @click="nlSearch">搜索</button>
+        <button class="search-btn" @click="nlSearch">AI 找房</button>
       </div>
-      <div class="mode-row">
-        <span class="mode-item on">自然语言筛选</span>
-        <span class="mode-tip">AI 只负责解析为预设标签和筛选条件，结果由数据库筛选</span>
+      <!-- 解析出的条件与标签直观标注 -->
+      <div v-if="parsed && parsed.chips.length" class="parse-row">
+        <span class="parse-label">AI 解析：</span>
+        <span v-for="(c, i) in parsed.chips" :key="i" class="parse-chip" :class="{ 'parse-tag': c.isTag }">
+          {{ c.isTag ? '🏷 ' : '' }}{{ c.text }}
+        </span>
+        <a class="parse-clear" @click="clearAll">清除</a>
+      </div>
+      <div v-else class="mode-row">
+        <span class="mode-tip">AI 把描述解析为预设标签和筛选条件，结果由数据库筛选</span>
       </div>
     </div>
 

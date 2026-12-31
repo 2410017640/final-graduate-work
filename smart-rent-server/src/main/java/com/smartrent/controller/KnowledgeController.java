@@ -52,24 +52,21 @@ public class KnowledgeController {
                 LoginUserContext.getUserId(), LoginUserContext.getRole()));
     }
 
-    /** 新增知识：仅 ADMIN（知识库只能由管理员增删改） */
+    /** 新增知识：公共知识(houseId为空)仅 ADMIN；房源知识仅房源所属用户或 ADMIN（服务层校验） */
     @PostMapping
-    @RequireRole(Role.ADMIN)
     public Result<Long> create(@RequestBody KnowledgeDTO dto) {
         return Result.success(knowledgeService.create(dto, LoginUserContext.getUserId(), LoginUserContext.getRole()));
     }
 
-    /** 修改知识：仅 ADMIN */
+    /** 修改知识：房源知识仅房源所属用户或 ADMIN（服务层校验） */
     @PutMapping("/{id}")
-    @RequireRole(Role.ADMIN)
     public Result<Void> update(@PathVariable Long id, @RequestBody KnowledgeDTO dto) {
         knowledgeService.update(id, dto, LoginUserContext.getUserId(), LoginUserContext.getRole());
         return Result.success();
     }
 
-    /** 删除知识：仅 ADMIN */
+    /** 删除知识：房源知识仅房源所属用户或 ADMIN（服务层校验） */
     @DeleteMapping("/{id}")
-    @RequireRole(Role.ADMIN)
     public Result<Void> remove(@PathVariable Long id) {
         knowledgeService.remove(id, LoginUserContext.getUserId(), LoginUserContext.getRole());
         return Result.success();

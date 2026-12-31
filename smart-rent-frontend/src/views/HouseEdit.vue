@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { publishHouse, updateHouse, myHouses, listTags } from '../api'
+import { publishHouse, updateHouse, myHouses, listTags, listKnowledge, createKnowledge, updateKnowledge, deleteKnowledge } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -66,8 +66,71 @@ onMounted(async () => {
         tagIds: (h.tags || []).map(t => t.id)
       })
     }
+    await loadKb()
   }
 })
+
+// ===== 房源知识库（仅编辑模式可见）=====
+// 发布房源后默认沿用管理员维护的公共知识库；房主在这里可以为本房源补充/覆盖问答
+const defaultKb = ref([])   // houseId 为空 = 管理员公共默认知识（只读）
+const houseKb = ref([])     // houseId === editId = 本房源知识（可增删改）
+const expandedKb = ref({})  // 答案过长点击展开
+const kbDialogVisible = ref(false)
+const kbEditingId = ref(null) // null=新增（含覆盖预填），否则是编辑本房源知识
+const kbForm = reactive({ question: '', answer: '', category: '房源' })
+
+async function loadKb() {
+  // 后端对房主按 houseId 过滤时返回：本房源知识 + 公共默认知识，前端按 houseId 拆分
+  const all = await listKnowledge({ houseId: editId })
+  defaultKb.value = (all || []).filter(k => !k.houseId)
+  houseKb.value = (all || []).filter(k => k.houseId === editId)
+}
+
+// 把公共默认知识预填进对话框，保存后成为本房源的覆盖答案
+function overrideKb(item) {
+  kbEditingId.value = null
+  kbForm.question = item.question
+  kbForm.answer = item.answer
+  kbForm.category = item.category || '房源'
+  kbDialogVisible.value = true
+}
+
+function addKb() {
+  kbEditingId.value = null
+  kbForm.question = ''
+  kbForm.answer = ''
+  kbForm.category = '房源'
+  kbDialogVisible.value = true
+}
+
+function editKb(item) {
+  kbEditingId.value = item.id
+  kbForm.question = item.question
+  kbForm.answer = item.answer
+  kbForm.category = item.category || '房源'
+  kbDialogVisible.value = true
+}
+
+async function saveKb() {
+  if (!kbForm.question.trim()) { ElMessage.warning('请填写问题'); return }
+  if (!kbForm.answer.trim()) { ElMessage.warning('请填写答案'); return }
+  const payload = { houseId: editId, question: kbForm.question.trim(), answer: kbForm.answer.trim(), category: kbForm.category }
+  if (kbEditingId.value) {
+    await updateKnowledge(kbEditingId.value, payload)
+    ElMessage.success('知识已更新')
+  } else {
+    await createKnowledge(payload)
+    ElMessage.success('知识已添加，本房源问答将优先使用')
+  }
+  kbDialogVisible.value = false
+  await loadKb()
+}
+
+async function delKb(item) {
+  await deleteKnowledge(item.id)
+  ElMessage.success('已删除')
+  await loadKb()
+}
 </script>
 
 <template>
@@ -107,9 +170,79 @@ onMounted(async () => {
       </el-form-item>
       <el-button type="primary" :loading="saving" @click="save">{{ editId ? '保存' : '发布' }}</el-button>
       <el-button @click="router.push('/manage')">返回</el-button>
+
+      <!-- 房源知识库（仅编辑模式）：发布后默认用管理员公共知识库，房主可在此覆盖/补充 -->
+      <template v-if="editId">
+        <el-divider content-position="left">房源知识库（AI 问答）</el-divider>
+        <p class="kb-tip">
+          本房源当前使用系统默认知识库回答。可以在下面添加本房源专属问答，或对默认问题给出覆盖答案；
+          本房源的知识会优先于默认知识库使用。公共默认知识由管理员维护，此处仅供查看。
+        </p>
+
+        <!-- 本房源知识：可增删改 -->
+        <div class="kb-section-title">本房源知识</div>
+        <el-table :data="houseKb" size="small" empty-text="暂无本房源知识，点击下方按钮添加">
+          <el-table-column prop="question" label="问题" min-width="180" show-overflow-tooltip />
+          <el-table-column label="答案" min-width="260">
+            <template #default="{ row }">
+              <span class="kb-answer" :class="{ open: expandedKb['h' + row.id] }" @click="expandedKb['h' + row.id] = !expandedKb['h' + row.id]">{{ row.answer }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="category" label="分类" width="90" />
+          <el-table-column label="操作" width="120">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="editKb(row)">编辑</el-button>
+              <el-button link type="danger" size="small" @click="delKb(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-button size="small" type="primary" plain style="margin-top:8px" @click="addKb">添加本房源知识</el-button>
+
+        <!-- 管理员公共默认知识：只读 + 一键覆盖 -->
+        <div class="kb-section-title" style="margin-top:18px">系统默认知识（管理员维护，只读）</div>
+        <el-table :data="defaultKb" size="small" empty-text="暂无默认知识">
+          <el-table-column prop="question" label="问题" min-width="180" show-overflow-tooltip />
+          <el-table-column label="答案" min-width="220">
+            <template #default="{ row }">
+              <span class="kb-answer" :class="{ open: expandedKb['d' + row.id] }" @click="expandedKb['d' + row.id] = !expandedKb['d' + row.id]">{{ row.answer }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="category" label="分类" width="90" />
+          <el-table-column label="操作" width="150">
+            <template #default="{ row }">
+              <el-button link type="warning" size="small" @click="overrideKb(row)">覆盖为本房源答案</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
+      <p v-else class="kb-tip" style="margin-top:8px">房源发布成功后，可在编辑页为本房源配置专属知识库。</p>
     </el-form>
+
+    <!-- 知识编辑对话框 -->
+    <el-dialog v-model="kbDialogVisible" :title="kbEditingId ? '编辑本房源知识' : '添加本房源知识'" width="520px">
+      <el-form label-width="60px">
+        <el-form-item label="问题"><el-input v-model="kbForm.question" maxlength="100" /></el-form-item>
+        <el-form-item label="答案"><el-input v-model="kbForm.answer" type="textarea" :rows="4" maxlength="1000" /></el-form-item>
+        <el-form-item label="分类"><el-input v-model="kbForm.category" maxlength="20" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="kbDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveKb">保存</el-button>
+      </template>
+    </el-dialog>
   </el-card>
 </template>
 
 <style scoped>
+.kb-tip { color: #999; font-size: 13px; margin: 6px 0 12px; }
+.kb-section-title { font-weight: 600; color: #555; font-size: 14px; margin-bottom: 6px; }
+.kb-answer {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+  white-space: pre-wrap;
+}
+.kb-answer.open { -webkit-line-clamp: unset; }
 </style>

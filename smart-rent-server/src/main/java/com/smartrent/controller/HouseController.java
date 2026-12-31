@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 房源接口：发布/修改/删除/上下架/查询/审核
@@ -88,6 +89,12 @@ public class HouseController {
     @GetMapping("/search")
     public Result<List<House>> search(@RequestParam("q") String q) {
         return Result.success(houseService.searchByQuery(q));
+    }
+
+    /** AI 解析找房：返回解析出的条件、命中的预设标签和筛选结果，供前端直观标注 */
+    @GetMapping("/ai-search")
+    public Result<Map<String, Object>> aiSearch(@RequestParam("q") String q) {
+        return Result.success(houseService.aiSearch(q));
     }
 
     /** 手动筛选：标签(多选)/租金区间/室数/面积/关键词，基础手动选择标签功能 */

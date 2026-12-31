@@ -8,6 +8,7 @@ import com.smartrent.dto.FilterCondition;
 import com.smartrent.dto.HouseAuditDTO;
 import com.smartrent.dto.HousePublishDTO;
 import com.smartrent.entity.House;
+import com.smartrent.entity.Tag;
 import com.smartrent.entity.User;
 import com.smartrent.mapper.HouseMapper;
 import com.smartrent.mapper.UserMapper;
@@ -167,6 +168,27 @@ public class HouseService {
      */
     public List<House> searchByQuery(String query) {
         return search(nlParser.parse(query));
+    }
+
+    /**
+     * AI 解析找房：返回解析出的结构化条件、命中的预设标签和筛选结果，
+     * 供前端把"解析出的条件"直观标出来
+     */
+    public Map<String, Object> aiSearch(String query) {
+        FilterCondition fc = nlParser.parse(query);
+        List<House> houses = search(fc);
+        List<Tag> matchedTags = new ArrayList<>();
+        if (fc.getTagIds() != null && !fc.getTagIds().isEmpty()) {
+            Set<Long> ids = new java.util.HashSet<>(fc.getTagIds());
+            matchedTags = tagService.listAll().stream()
+                    .filter(t -> ids.contains(t.getId()))
+                    .collect(Collectors.toList());
+        }
+        Map<String, Object> result = new HashMap<>();
+        result.put("condition", fc);
+        result.put("tags", matchedTags);
+        result.put("houses", houses);
+        return result;
     }
 
     /**
