@@ -2,13 +2,16 @@
 import { ref, computed, onMounted } from 'vue'
 import {
   qaAsk, qaMy, qaPending, qaAnswer,
-  myAppointments, receivedAppointments, confirmAppointment, cancelAppointment
+  myAppointments, receivedAppointments, confirmAppointment, cancelAppointment,
+  createFeedback, myFeedbacks, feedbackList, replyFeedback
 } from '../api'
+import { auth } from '../store/auth'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
-const activeTab = ref('qa')
+const isAdmin = computed(() => auth.role === 'ADMIN')
+const activeTab = ref(isAdmin.value ? 'receivedFeedback' : 'qa')
 
-// ===== AI 问答 =====
+// ===== AI 问答（仅使用用户） =====
 const q = ref('')
 const asking = ref(false)
 const myQuestions = ref([])
@@ -21,11 +24,24 @@ const answering = ref(false)
 const currentItem = ref(null)
 const answerText = ref('')
 
-// ===== 咨询预约 =====
+// ===== 咨询预约（仅使用用户） =====
 const apptSide = ref('sent') // sent=我发起的, received=我收到的
 const sentAppointments = ref([])
 const receivedAppointmentsList = ref([])
 const apptLoading = ref(false)
+
+// ===== 用户反馈 / 收到的反馈 =====
+const feedbackContent = ref('')
+const sendingFeedback = ref(false)
+const myFeedbackList = ref([])
+const receivedFeedbackList = ref([])
+const feedbackLoading = ref(false)
+
+// 管理员回复对话框
+const replyDialog = ref(false)
+const replying = ref(false)
+const currentFeedback = ref(null)
+const replyText = ref('')
 
 const statusMap = { 0: '待确认', 1: '已确认', 2: '已取消', 3: '已完成' }
 const statusType = { 0: 'warning', 1: 'success', 2: 'info', 3: 'primary' }
@@ -68,7 +84,7 @@ async function submitAnswer() {
   answering.value = true
   try {
     await qaAnswer(currentItem.value.id, { answer: answerText.value.trim() })
-    ElMessage.success('已回答，回答内容会沉淀到房源知识库')
+    ElMessage.success('已回答')
     answerDialog.value = false
     loadQa()
   } finally {
@@ -100,13 +116,91 @@ async function cancel(id) {
   loadAppointments()
 }
 
-onMounted(() => { loadQa(); loadAppointments() })
+async function loadFeedback() {
+  feedbackLoading.value = true
+  try {
+    if (isAdmin.value) {
+      receivedFeedbackList.value = await feedbackList()
+    } else {
+      myFeedbackList.value = await myFeedbacks()
+    }
+  } finally {
+    feedbackLoading.value = false
+  }
+}
+
+async function sendFeedback() {
+  if (!feedbackContent.value.trim()) { ElMessage.warning('请输入反馈内容'); return }
+  sendingFeedback.value = true
+  try {
+    await createFeedback({ content: feedbackContent.value.trim() })
+    feedbackContent.value = ''
+    ElMessage.success('已提交给管理员')
+    loadFeedback()
+  } finally {
+    sendingFeedback.value = false
+  }
+}
+
+function openReply(item) {
+  currentFeedback.value = item
+  replyText.value = ''
+  replyDialog.value = true
+}
+
+async function submitReply() {
+  if (!replyText.value.trim()) { ElMessage.warning('请输入回复内容'); return }
+  replying.value = true
+  try {
+    await replyFeedback(currentFeedback.value.id, { reply: replyText.value.trim() })
+    ElMessage.success('已回复')
+    replyDialog.value = false
+    loadFeedback()
+  } finally {
+    replying.value = false
+  }
+}
+
+onMounted(() => {
+  if (isAdmin.value) {
+    loadFeedback()
+  } else {
+    loadQa()
+    loadAppointments()
+    loadFeedback()
+  }
+})
 </script>
 
 <template>
   <div class="page messages">
     <el-card>
-      <el-tabs v-model="activeTab">
+      <!-- 管理员：只看收到的反馈 -->
+      <el-tabs v-if="isAdmin" v-model="activeTab">
+        <el-tab-pane label="收到的反馈" name="receivedFeedback">
+          <div v-loading="feedbackLoading">
+            <div v-if="receivedFeedbackList.length" class="fb-list">
+              <div v-for="item in receivedFeedbackList" :key="item.id" class="fb-item">
+                <div class="fb-head">
+                  <span class="fb-user">用户 #{{ item.userId }}</span>
+                  <span class="fb-time">{{ item.createTime }}</span>
+                  <el-tag v-if="item.status === 0" type="warning" size="small">待回复</el-tag>
+                  <el-tag v-else type="success" size="small">已回复</el-tag>
+                </div>
+                <div class="fb-content">{{ item.content }}</div>
+                <div v-if="item.reply" class="fb-reply">管理员回复：{{ item.reply }}</div>
+                <div v-if="item.status === 0" class="fb-actions">
+                  <el-button type="primary" size="small" @click="openReply(item)">回复</el-button>
+                </div>
+              </div>
+            </div>
+            <el-empty v-else-if="!feedbackLoading" description="暂无用户反馈" />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+
+      <!-- 使用用户：AI 问答 / 咨询预约 / 用户反馈 -->
+      <el-tabs v-else v-model="activeTab">
         <!-- AI 问答 -->
         <el-tab-pane label="AI 问答" name="qa">
           <div class="ask-box">
@@ -192,15 +286,55 @@ onMounted(() => { loadQa(); loadAppointments() })
           <el-empty v-if="!apptLoading && !apptList.length"
             :description="apptSide === 'sent' ? '暂无发起的预约，在房源详情页可预约看房' : '暂无收到的预约'" :image-size="60" />
         </el-tab-pane>
+
+        <!-- 用户反馈 -->
+        <el-tab-pane label="用户反馈" name="feedback">
+          <div class="fb-send">
+            <el-input
+              v-model="feedbackContent"
+              type="textarea"
+              :rows="3"
+              maxlength="500"
+              show-word-limit
+              placeholder="有问题或建议？写给管理员，管理员会在收到后回复你"
+            />
+            <el-button type="primary" :loading="sendingFeedback" @click="sendFeedback">发送反馈</el-button>
+          </div>
+
+          <el-divider content-position="left">我的反馈</el-divider>
+          <div v-loading="feedbackLoading">
+            <div v-if="myFeedbackList.length" class="fb-list">
+              <div v-for="item in myFeedbackList" :key="item.id" class="fb-item">
+                <div class="fb-head">
+                  <span class="fb-time">{{ item.createTime }}</span>
+                  <el-tag v-if="item.status === 0" type="warning" size="small">待回复</el-tag>
+                  <el-tag v-else type="success" size="small">已回复</el-tag>
+                </div>
+                <div class="fb-content">{{ item.content }}</div>
+                <div v-if="item.reply" class="fb-reply">管理员回复：{{ item.reply }}</div>
+              </div>
+            </div>
+            <el-empty v-else-if="!feedbackLoading" description="还没有反馈记录" :image-size="60" />
+          </div>
+        </el-tab-pane>
       </el-tabs>
     </el-card>
 
     <el-dialog v-model="answerDialog" title="回答问题" width="560">
       <div v-if="currentItem" class="origin-q">问：{{ currentItem.question }}</div>
-      <el-input v-model="answerText" type="textarea" :rows="4" placeholder="输入回答内容，提交后会写入房源知识库供 AI 复用" />
+      <el-input v-model="answerText" type="textarea" :rows="4" placeholder="输入回答内容" />
       <template #footer>
         <el-button @click="answerDialog = false">取消</el-button>
         <el-button type="primary" :loading="answering" @click="submitAnswer">提交回答</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="replyDialog" title="回复用户反馈" width="560">
+      <div v-if="currentFeedback" class="origin-q">{{ currentFeedback.content }}</div>
+      <el-input v-model="replyText" type="textarea" :rows="4" placeholder="输入回复内容" />
+      <template #footer>
+        <el-button @click="replyDialog = false">取消</el-button>
+        <el-button type="primary" :loading="replying" @click="submitReply">发送回复</el-button>
       </template>
     </el-dialog>
   </div>
@@ -229,5 +363,27 @@ onMounted(() => { loadQa(); loadAppointments() })
 .q-text { font-weight: 600; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pending-meta { color: #bbb; font-size: 12px; flex-shrink: 0; }
 
-.origin-q { background: #f5f7fa; padding: 10px 12px; border-radius: 4px; margin-bottom: 12px; color: #555; }
+.fb-send { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+
+.fb-list { display: flex; flex-direction: column; gap: 12px; }
+.fb-item {
+  border: 1px solid #eee;
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+.fb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.fb-user { font-weight: 600; color: #555; }
+.fb-time { color: #bbb; font-size: 12px; flex: 1; }
+.fb-content { color: #333; white-space: pre-line; }
+.fb-reply {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #f0f9eb;
+  border-radius: 4px;
+  color: #333;
+  white-space: pre-line;
+}
+.fb-actions { margin-top: 8px; text-align: right; }
+
+.origin-q { background: #f5f7fa; padding: 10px 12px; border-radius: 4px; margin-bottom: 12px; color: #555; white-space: pre-line; }
 </style>

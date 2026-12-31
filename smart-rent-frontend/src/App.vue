@@ -13,13 +13,16 @@ const username = computed(() => auth.user?.nickname || auth.user?.username || ''
 const roleName = { ADMIN: '管理员', USER: '用户' }
 
 const navs = computed(() => {
-  // 信息架构：找房（含 AI 搜索）/ 个人消息（AI 问答 + 咨询预约）/ 房源管理（我的房源 + 知识库）/ 管理后台
+  // 信息架构：找房（含 AI 搜索）/ 个人消息（用户：AI问答+咨询预约+反馈；管理员：收到的反馈）/ 房源管理（仅用户）/ 管理后台（仅管理员）
   const base = [
     { path: '/', label: '找房' },
-    { path: '/messages', label: '个人消息' },
-    { path: '/manage', label: '房源管理' }
+    { path: '/messages', label: '个人消息' }
   ]
-  if (role.value === 'ADMIN') base.push({ path: '/admin', label: '管理后台' })
+  if (role.value === 'ADMIN') {
+    base.push({ path: '/admin', label: '管理后台' })
+  } else {
+    base.push({ path: '/manage', label: '房源管理' })
+  }
   return base
 })
 

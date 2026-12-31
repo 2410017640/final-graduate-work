@@ -124,7 +124,6 @@ public class QaService {
         q.setAnsweredByKb(0);
         q.setUpdateTime(LocalDateTime.now());
         questionMapper.updateById(q);
-        knowledgeService.upsertFromAnswer(q.getHouseId(), q.getQuestion(), answer);
     }
 
     /** 全部待回答问题（管理员视角，含未指定房东的一般问题） */
@@ -149,7 +148,6 @@ public class QaService {
         q.setAnsweredByKb(0);
         q.setUpdateTime(LocalDateTime.now());
         questionMapper.updateById(q);
-        knowledgeService.upsertFromAnswer(q.getHouseId(), q.getQuestion(), answer);
     }
 
     /**

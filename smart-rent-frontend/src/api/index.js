@@ -92,3 +92,9 @@ export const myAppointments = () => request.get('/appointment/my')
 export const receivedAppointments = () => request.get('/appointment/received')
 export const confirmAppointment = (id) => request.post(`/appointment/${id}/confirm`)
 export const cancelAppointment = (id) => request.post(`/appointment/${id}/cancel`)
+
+// ===== 用户反馈 =====
+export const createFeedback = (data) => request.post('/feedback', data)
+export const myFeedbacks = () => request.get('/feedback/my')
+export const feedbackList = () => request.get('/feedback/list')
+export const replyFeedback = (id, data) => request.put(`/feedback/${id}/reply`, data)
